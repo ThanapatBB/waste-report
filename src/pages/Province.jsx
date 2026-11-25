@@ -30,6 +30,12 @@ export default function Province() {
   const go = useCallback((n) => navigate(`/province/${encodeURIComponent(n)}`), [navigate])
   const grey = useCallback(() => MUTED, [])
 
+  // ล้างจังหวัดที่เลือก (ทั้งใน URL และที่จำไว้) กลับไปหน้าภาพรวมประเทศไทย
+  const reset = useCallback(() => {
+    setProvince('')
+    navigate('/province')
+  }, [navigate, setProvince])
+
   if (!selected)
     return (
       <>
@@ -37,10 +43,10 @@ export default function Province() {
         <EmptyState top={<ProvinceSearch names={names} onPick={go} />} map={<ThailandMap colorOf={grey} onSelect={go} />} />
       </>
     )
-  return <ProvinceDetail selected={selected} go={go} />
+  return <ProvinceDetail selected={selected} go={go} reset={reset} />
 }
 
-function ProvinceDetail({ selected, go }) {
+function ProvinceDetail({ selected, go, reset }) {
   const data = useData()
   const { yearly, names } = data
   const p = yearly.provinces[selected]
@@ -77,6 +83,7 @@ function ProvinceDetail({ selected, go }) {
   const left = (
     <>
       <ProvinceSearch names={names} onPick={go} />
+      <button type="button" className="back-th" onClick={reset}>← กลับหน้าประเทศไทย</button>
 
       <Card>
         <div className="muted">{p.region}</div>
@@ -154,7 +161,7 @@ function ProvinceDetail({ selected, go }) {
   return (
     <>
       <Header title="เจาะลึกรายจังหวัด" subtitle="ขยะบ้านคุณถูกจัดการอย่างไร เทียบกับกลุ่มและทั้งประเทศ" />
-      <TwoColumn left={left} right={<ThailandMap colorOf={colorOf} selected={selected} onSelect={go} />} />
+      <TwoColumn left={left} right={<ThailandMap colorOf={colorOf} selected={selected} onSelect={go} onReset={reset} />} />
     </>
   )
 }

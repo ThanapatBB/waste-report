@@ -47,8 +47,12 @@ function FlyToSelected({ geo, selected }) {
 }
 
 // ปุ่มรีเซ็ตมุมมอง วางซ้อนเหนือปุ่มซูม ใช้หน้าตาเดียวกับ leaflet-bar
-function ResetView() {
+function ResetView({ onReset }) {
   const map = useMap()
+  const onResetRef = useRef(onReset)
+  useEffect(() => {
+    onResetRef.current = onReset
+  }, [onReset])
   useEffect(() => {
     const control = L.control({ position: 'bottomright' })
     control.onAdd = () => {
@@ -63,6 +67,11 @@ function ResetView() {
       L.DomEvent.disableClickPropagation(bar)
       L.DomEvent.on(a, 'click', (e) => {
         L.DomEvent.preventDefault(e)
+        // หน้าที่คุมการเลือกเอง (เช่นหน้าจังหวัด) ให้ล้างการเลือกด้วย
+        if (onResetRef.current) {
+          onResetRef.current()
+          return
+        }
         if (canFly(map)) map.flyToBounds(THAILAND_BOUNDS, { duration: 0.6 })
       })
       return bar
@@ -80,7 +89,7 @@ function ResetView() {
  * focus/onFocusChange = กลุ่มที่เน้น ให้หน้าเป็นคนคุม (ไม่ส่งมา แผนที่จะจำเอง)
  */
 // badge = ป้ายที่แสดงแทนกล่องสัญลักษณ์ (เช่น กลุ่มของจังหวัดที่เลือก) ถ้าส่งมาจะไม่แสดง dropdown สัญลักษณ์
-export default function ThailandMap({ colorOf, keyOf, selected, onSelect, legend = [], legendTitle, focus: focusProp, onFocusChange, legendDefaultOpen = false, badge, children }) {
+export default function ThailandMap({ colorOf, keyOf, selected, onSelect, legend = [], legendTitle, focus: focusProp, onFocusChange, legendDefaultOpen = false, badge, onReset, children }) {
   const { names } = useData()
   const geo = useGeo('thailand_provinces.geojson')
   // เส้นขอบประเทศ: รวมรูปทรง 77 จังหวัดเป็นวงนอก (สร้างจากไฟล์จังหวัดชุดเดียวกัน)
@@ -159,7 +168,7 @@ export default function ThailandMap({ colorOf, keyOf, selected, onSelect, legend
 
       <MapContainer bounds={THAILAND_BOUNDS} className="map-canvas" zoomSnap={0.25} scrollWheelZoom zoomControl={false}>
         <ZoomControl position="bottomright" />
-        <ResetView />
+        <ResetView onReset={onReset} />
         <TileLayer
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ขอบเขตจังหวัด: <a href="https://www.geoboundaries.org/">geoBoundaries</a> (ODbL)'

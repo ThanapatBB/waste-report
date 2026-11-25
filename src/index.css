@@ -433,6 +433,10 @@ button.group-card[aria-pressed='true'] { box-shadow: var(--shadow), 0 0 0 2px va
 .search-hits { position: absolute; z-index: 1000; top: 50px; left: 0; right: 0; list-style: none; margin: 0; padding: 6px; background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); }
 .search-hits button { width: 100%; text-align: left; min-height: 38px; border: 0; background: none; padding: 0 10px; border-radius: 9px; font-size: 14px; }
 .search-hits button:hover { background: var(--field); }
+.back-th { align-self: flex-start; min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--field); color: var(--ink); font-size: 14px; cursor: pointer; transition: background-color 0.2s var(--ease), transform 0.2s var(--ease); }
+.back-th:hover { background: var(--surface2); }
+.back-th:active { transform: scale(0.97); }
+.back-th:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
 .warn-box { margin-top: 16px; background: var(--surface2); border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--ink2); }
 .warn-box b { color: var(--ink); }
 .warn-box ul { margin: 4px 0 0; padding-left: 18px; }

@@ -645,6 +645,14 @@ section.page-section:not(.card) ~ section.page-section { margin-top: 16px; }
 .plot-hit:focus-visible rect { stroke: var(--focus); stroke-width: 2; }
 .plot-selected { fill: var(--focus); opacity: 0.08; }
 .plot-cursor { stroke: var(--ink2); stroke-opacity: 0.5; stroke-dasharray: 3 3; }
+.scale-controls, .scale-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.scale-controls > b { margin-right: 4px; }
+.scale-controls button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font-weight: 600; font-size: 13px; }
+.scale-controls button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.scale-range { margin-top: 10px; }
+.scale-range label { display: inline-flex; align-items: center; gap: 6px; }
+.scale-range input { width: 84px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.scale-note { margin: 8px 0 10px; }
 .legend-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font-size: 13px; }
 .legend-chip[aria-pressed='false'] { background: transparent; color: var(--ink2); text-decoration: line-through; }
 .legend-chip[aria-pressed='false'] .swatch { opacity: 0.3; }

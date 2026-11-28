@@ -326,6 +326,7 @@ function TrendSection({ year }) {
           toggle
           years={YEARS}
           selected={year}
+          scale
           fixedMax={100}
           ariaLabel="สัดส่วนการจัดการขยะทั้งประเทศรายปี"
           series={[

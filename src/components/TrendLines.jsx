@@ -1,19 +1,10 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useWidth } from '../lib/hooks'
 import { fmtSigned } from '../lib/format'
+import { customTicks, fitTicks, fullTicks } from '../lib/scale'
 import { useTooltip } from './Tooltip'
 
 const has = (v) => v != null && Number.isFinite(v)
-
-// เส้นแกนตั้งช่วงกลมๆ จาก 0 ถึงค่าสูงสุด
-function ticksFor(max, fixedMax) {
-  if (fixedMax) return [0, 0.25, 0.5, 0.75, 1].map((f) => f * fixedMax)
-  const raw = (max || 1) / 4
-  const pow = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw)
-  const count = Math.max(1, Math.ceil((max || 1) / step))
-  return Array.from({ length: count + 1 }, (_, i) => i * step)
-}
 
 // จุดที่ไม่มีข้อมูลทำให้เส้นขาดช่วง ไม่ลากเป็นศูนย์
 function linePath(values, x, y) {
@@ -31,14 +22,71 @@ function linePath(values, x, y) {
     .join(' ')
 }
 
+// ตัวเลือกสเกลแกน Y: พอดีกับข้อมูล / เต็มช่วง / กำหนดช่วงเอง
+// ticks = ขีดตามโหมดที่เลือก, controls = ปุ่มและช่องกรอกที่วางเหนือกราฟ
+function useYScale({ enabled, values, fixedMax, formatTick }) {
+  const [mode, setMode] = useState('fit')
+  const [range, setRange] = useState({ from: '', to: '' })
+  if (!enabled) return { ticks: fullTicks(values, fixedMax), controls: null }
+
+  const limit = fixedMax ?? Infinity
+  const fit = fitTicks(values, limit)
+  const custom = mode === 'custom' ? customTicks(range.from, range.to, limit) : null
+  // ช่วงที่กรอกยังใช้ไม่ได้ แสดงแบบพอดีกับข้อมูลไปก่อน
+  const ticks = mode === 'full' ? fullTicks(values, fixedMax) : (custom ?? fit)
+  const lo = ticks[0]
+  const hi = ticks.at(-1)
+  const outside = values.filter((v) => v < lo || v > hi).length
+
+  const openCustom = () => {
+    // เริ่มจากช่วงที่กำลังเห็นอยู่ ผู้ใช้ปรับต่อได้เลย
+    if (range.from === '' && range.to === '') setRange({ from: String(lo), to: String(hi) })
+    setMode('custom')
+  }
+  const button = (key, label, onClick, extra) => (
+    <button type="button" aria-pressed={mode === key} onClick={onClick} {...extra}>{label}</button>
+  )
+  const input = (key, label) => (
+    <label>
+      {label}
+      <input type="number" inputMode="decimal" min="0" max={fixedMax} step="any" value={range[key]} onChange={(e) => setRange({ ...range, [key]: e.target.value })} />
+    </label>
+  )
+
+  const controls = (
+    <>
+      <div className="scale-controls" role="group" aria-label="สเกลแกน Y">
+        <b>สเกลแกน Y</b>
+        {button('fit', 'พอดีกับข้อมูล', () => setMode('fit'))}
+        {button('full', 'เต็มช่วง', () => setMode('full'))}
+        {button('custom', <><span aria-hidden>{mode === 'custom' ? '▼' : '▶'} </span>กำหนดช่วงเอง</>, openCustom, { 'aria-expanded': mode === 'custom' })}
+      </div>
+      {mode === 'custom' && (
+        <div className="scale-range">
+          {input('from', 'ต่ำสุด')}
+          {input('to', 'สูงสุด')}
+          {!custom && <span className="small" role="alert">กรอกค่าต่ำสุดให้น้อยกว่าสูงสุด{fixedMax ? ` ในช่วง 0–${fixedMax}` : ''} ตอนนี้แสดงแบบพอดีกับข้อมูล</span>}
+        </div>
+      )}
+      <p className="muted small scale-note" aria-live="polite">
+        ช่วงแกน Y {lo}–{formatTick(hi)}
+        {lo > 0 && ' (ไม่ได้เริ่มจาก 0)'}
+        {outside > 0 && ` · มี ${outside} จุดอยู่นอกช่วง`}
+      </p>
+    </>
+  )
+  return { ticks, controls }
+}
+
 /**
  * กราฟเส้นรายปี: series = [{ key, name, color, values }]
  * toggle = กดชื่อเส้นเพื่อเปิด/ปิด · selected = ปีที่เลือก (เน้นแกนตั้ง)
+ * scale = มีตัวเลือกสเกลแกน Y (เริ่มที่พอดีกับข้อมูล) · fixedMax = ขอบบนของแกนแบบเต็มช่วง
  * format = ค่าใน tooltip, formatDiff = ความต่างจากปีก่อน, formatTick = ตัวเลขบนแกน
  * renderTip(i) = แทนเนื้อหา tooltip ทั้งกล่อง
  */
 export default function TrendLines({
-  years, series, ariaLabel, selected, toggle = false, fixedMax, height = 260,
+  years, series, ariaLabel, selected, toggle = false, scale = false, fixedMax, height = 260,
   format = (v) => `${v.toFixed(1)}%`,
   formatDiff = (d) => `${fmtSigned(d)} pp`,
   formatTick = (v) => `${v}%`,
@@ -46,15 +94,18 @@ export default function TrendLines({
 }) {
   const [hidden, setHidden] = useState([])
   const [ref, W] = useWidth()
+  const clipId = `plot-${useId().replace(/\W/g, '')}`
   const shown = series.filter((s) => !hidden.includes(s.key))
-  const ticks = ticksFor(Math.max(0, ...shown.flatMap((s) => s.values.filter(has))), fixedMax)
+  const { ticks, controls } = useYScale({ enabled: scale, values: shown.flatMap((s) => s.values.filter(has)), fixedMax, formatTick })
+  const min = ticks[0]
   const max = ticks.at(-1)
-  const labelW = Math.max(...ticks.map((t) => String(formatTick(t)).length)) * 7 + 12
+  const labelW = Math.max(...ticks.map((t) => String(formatTick(t)).length)) * 8 + 12
   const pad = { l: labelW, r: 8, t: 12, b: 28 }
   const inset = 20
   const step = (W - pad.l - pad.r - inset * 2) / Math.max(1, years.length - 1)
   const x = (i) => pad.l + inset + i * step
-  const y = (v) => pad.t + (1 - v / max) * (height - pad.t - pad.b)
+  const y = (v) => pad.t + (1 - (v - min) / (max - min)) * (height - pad.t - pad.b)
+  const inRange = (v) => has(v) && v >= min && v <= max
   // ช่องของแต่ละปี (แถบเน้นและพื้นที่กด) ไม่ให้ล้นขอบกราฟ
   const band = (i) => {
     const from = Math.max(pad.l, x(i) - step / 2)
@@ -86,6 +137,7 @@ export default function TrendLines({
 
   return (
     <div>
+      {controls}
       <div className="series-legend">
         {series.map((s) =>
           toggle ? (
@@ -106,6 +158,10 @@ export default function TrendLines({
       </div>
       <div ref={ref} className="plot">
         <svg width={W} height={height} role="group" aria-label={ariaLabel}>
+          {/* เส้นที่เกินช่วงแกนที่กำหนดเองถูกตัดที่ขอบ (เผื่อ 2px ไม่ให้เส้นตรงขอบบางลง) */}
+          <clipPath id={clipId}>
+            <rect x={pad.l} y={pad.t - 2} width={Math.max(0, W - pad.l - pad.r)} height={height - pad.t - pad.b + 4} />
+          </clipPath>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--line)" />
@@ -116,8 +172,8 @@ export default function TrendLines({
           {active != null && <line x1={x(active)} x2={x(active)} y1={pad.t} y2={height - pad.b} className="plot-cursor" />}
           {shown.map((s) => (
             <g key={s.key}>
-              <path d={linePath(s.values, x, y)} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" />
-              {s.values.map((v, i) => has(v) && <circle key={years[i]} cx={x(i)} cy={y(v)} r={active === i ? 6 : 4} fill={s.color} stroke="var(--surface)" strokeWidth="1.5" />)}
+              <path d={linePath(s.values, x, y)} clipPath={`url(#${clipId})`} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" />
+              {s.values.map((v, i) => inRange(v) && <circle key={years[i]} cx={x(i)} cy={y(v)} r={active === i ? 6 : 4} fill={s.color} stroke="var(--surface)" strokeWidth="1.5" />)}
             </g>
           ))}
           {years.map((yr, i) => (

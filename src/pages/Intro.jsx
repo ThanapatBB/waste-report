@@ -139,7 +139,6 @@ export default function Intro() {
           <NavLink to="/overview">ภาพรวม</NavLink>
           <NavLink to="/province">ค้นหาจังหวัด</NavLink>
           {SHOW_TREND && <NavLink to="/trend">การเปลี่ยนแปลง</NavLink>}
-          <NavLink to="/summary">สรุปรวม</NavLink>
           <NavLink to="/news">ข่าว</NavLink>
         </nav>
         <ThemeSwitch />

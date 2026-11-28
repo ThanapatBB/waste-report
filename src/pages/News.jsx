@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Card, Header, Tabs } from '../components/Layout'
 import { BarChartV, SeriesLegend } from '../components/charts'
@@ -35,7 +34,6 @@ export default function News() {
   const { yearly, names } = useData()
   const [params, setParams] = useSearchParams()
   usePageTitle('ข่าวกับข้อมูล')
-  useHeaderHeight()
   const news = NEWS.find((x) => x.id === params.get('n')) ?? NEWS[0]
   const v = VERDICT[news.verdict]
 
@@ -142,22 +140,6 @@ function CheckTable({ checks, yearly }) {
       </div>
     </Card>
   )
-}
-
-// เลื่อนทีละกราฟ (scroll-snap ใน index.css) ต้องรู้ความสูงหัวเว็บที่ติดด้านบน ไม่ให้กราฟไปหยุดใต้หัวเว็บ
-// หัวเว็บสูงไม่เท่ากันตามความกว้างจอ (เมนูขึ้นบรรทัดใหม่) จึงวัดจริงแล้วเก็บไว้ใน --header-h
-function useHeaderHeight() {
-  useEffect(() => {
-    const el = document.querySelector('.site-header')
-    if (!el) return
-    const root = document.documentElement
-    const ro = new ResizeObserver(() => root.style.setProperty('--header-h', `${el.offsetHeight}px`))
-    ro.observe(el)
-    return () => {
-      ro.disconnect()
-      root.style.removeProperty('--header-h')
-    }
-  }, [])
 }
 
 // รวม 2 ตัวชี้วัดที่หน่วยต่างกันไว้กราฟเดียว: ทำเป็นดัชนี ปีแรก = 100 แล้วใส่ค่าจริงไว้ในตารางใต้กราฟ

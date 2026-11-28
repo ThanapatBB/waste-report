@@ -1,20 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { usePageTitle } from '../lib/usePageTitle'
 import { provinceActions } from '../lib/policy'
 import { useData } from '../lib/DataContext'
 import { useSelection } from '../lib/SelectionContext'
 import { YEARS } from '../lib/data'
-import { CLUSTER5, MUTED, SERIES } from '../lib/colors'
-import { fmtPct, fmtTon } from '../lib/format'
+import { BACKLOG_LEVEL, CLUSTER5, MUTED, SERIES } from '../lib/colors'
+import { fmtDays, fmtPct, fmtSigned, fmtTon } from '../lib/format'
 import { clusterColor } from '../lib/model'
 import { Badge, Card, Header, TwoColumn } from '../components/Layout'
 import { KpiCard, SeriesLegend, StackedBar100 } from '../components/charts'
 import ThailandMap from '../components/ThailandMap'
 import ImproperValue from '../components/ImproperValue'
 import EmptyState from '../components/EmptyState'
+import TrendLines from '../components/TrendLines'
+import { GroupHistory } from '../components/GroupMoves'
+import { MOVE_NOTE } from '../lib/moves'
 
 const LAST = YEARS.length - 1
+const PREV = LAST - 1
+
+// ความต่างจากปีก่อน ข้อมูลไม่ครบไม่คำนวณ
+const diffPp = (a, b) => (a == null || b == null ? 'เทียบไม่ได้' : `${fmtSigned(b - a)} pp`)
+const diffTon = (a, b) => (a == null || b == null ? 'เทียบไม่ได้' : `${b > a ? '+' : b < a ? '−' : '±'}${fmtTon(Math.abs(b - a))} ตัน`)
 
 export default function Province() {
   const { yearly, names } = useData()
@@ -50,21 +58,35 @@ function ProvinceDetail({ selected, go, reset }) {
   const data = useData()
   const { yearly, names } = data
   const p = yearly.provinces[selected]
-  const colorOf = useCallback((n) => (n === selected ? CLUSTER5[p.cluster[LAST] - 1] : MUTED), [selected, p])
+  // ตัวกรองของตารางในภาพรวมที่กดเข้ามา (ถ้ามี)
+  const fromMoves = useLocation().state?.fromMoves ?? ''
+  const colorOf = useCallback((n) => (n === selected ? (CLUSTER5[p.cluster[LAST] - 1] ?? MUTED) : MUTED), [selected, p])
 
   const nat = yearly.national[YEARS[LAST]]
   const natPct = (k) => (nat[k] / nat.waste_tpd) * 100
   const last = p.rows[LAST]
-  const kgPerPerson = last.population ? (last.waste_generated_tpd * 1000) / last.population : null
+  const kgPerPerson = last.population && last.waste_generated_tpd != null ? (last.waste_generated_tpd * 1000) / last.population : null
 
   // ค่าเฉลี่ยกลุ่มปีล่าสุด (ถ่วงตามปริมาณ)
   const c = p.cluster[LAST]
   const groupRows = names.filter((n) => yearly.provinces[n].cluster[LAST] === c).map((n) => yearly.provinces[n].rows[LAST])
-  const groupPct = (k) => (groupRows.reduce((a, r) => a + r[k], 0) / groupRows.reduce((a, r) => a + r.waste_generated_tpd, 0)) * 100
+  const groupPct = (k) => {
+    const known = groupRows.filter((r) => r[k] != null && r.waste_generated_tpd != null)
+    return (known.reduce((a, r) => a + r[k], 0) / known.reduce((a, r) => a + r.waste_generated_tpd, 0)) * 100
+  }
+
+  // ตัวเลขจริงสามด้านของปีล่าสุด พร้อมปีก่อน
+  const handled = [
+    { label: '% รีไซเคิล', pct: p.recycle_pct, tpd: 'waste_recycled_tpd', nk: 'recycle_tpd' },
+    { label: '% กำจัดถูกต้อง', pct: p.proper_pct, tpd: 'waste_proper_tpd', nk: 'proper_tpd' },
+    { label: '% กำจัดไม่ถูกต้อง', pct: p.improper_pct, tpd: 'waste_improper_tpd', nk: 'improper_tpd' },
+  ]
+  const prevRow = p.rows[PREV]
+  const backlog = p.rows.map((r) => r.waste_backlog_t)
 
   // ข้อควรตรวจสอบข้อมูล
   const properZeroYears = YEARS.filter((_, i) => p.rows[i].waste_proper_tpd === 0)
-  const backlogRepeat = p.rows[5].waste_backlog_t === p.rows[4].waste_backlog_t
+  const backlogRepeat = p.rows[5].waste_backlog_t != null && p.rows[5].waste_backlog_t === p.rows[4].waste_backlog_t
   const warnings = [
     properZeroYears.length > 1 && `กำจัดถูกต้องเป็น 0 ในปี ${properZeroYears.join(', ')}`,
     backlogRepeat && 'ขยะตกค้างปี 2567 เท่ากับปี 2566 (อาจใช้ค่าซ้ำปีก่อน)',
@@ -83,25 +105,59 @@ function ProvinceDetail({ selected, go, reset }) {
   const left = (
     <>
       <ProvinceSearch names={names} onPick={go} />
-      <button type="button" className="back-th" onClick={reset}>← กลับหน้าประเทศไทย</button>
+      <div className="back-row">
+        <Link className="back-btn" to={{ pathname: '/overview', search: fromMoves, hash: '#moves' }}>
+          <span aria-hidden>‹</span> กลับตารางสรุปจังหวัด
+        </Link>
+        <button type="button" className="back-th" onClick={reset}>← กลับหน้าประเทศไทย</button>
+      </div>
 
       <Card>
-        <div className="muted">{p.region}</div>
+        <div className="muted">{p.region} · ปี {YEARS[LAST]}</div>
         <h2 className="province-title">{selected}</h2>
-        <Badge color={clusterColor(c)}>กลุ่ม {c} {yearly.cluster_names[c]}</Badge>
-        {warnings.length > 0 && (
-          <div className="warn-box">
-            <b>ข้อควรตรวจสอบข้อมูล</b>
-            <ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-          </div>
+        {c == null ? (
+          <p className="muted">ไม่มีข้อมูลกลุ่มของปี {YEARS[LAST]}</p>
+        ) : (
+          <>
+            <Badge color={clusterColor(c)}>กลุ่ม {c} {yearly.cluster_names[c]}</Badge>
+            <p className="muted small">
+              กลุ่มปัจจุบันตามผลจัดกลุ่มการกำจัดรายปี ·{' '}
+              <Link to={`/clusters?c=${c}&year=${YEARS[LAST]}`}>ดูลักษณะของกลุ่มและจังหวัดอื่นในกลุ่ม</Link>
+            </p>
+          </>
         )}
       </Card>
 
-      <div className="grid-4">
-        <KpiCard label={`ขยะเกิดขึ้น ${YEARS[LAST]}`} value={`${fmtTon(p.waste_tpd[LAST])} ตัน/วัน`} sub={kgPerPerson && `${kgPerPerson.toFixed(2)} กก./คน/วัน`} />
-        <KpiCard label="% รีไซเคิล" value={fmtPct(p.recycle_pct[LAST])} sub={`ประเทศ ${fmtPct(natPct('recycle_tpd'))}`} />
-        <KpiCard label="% กำจัดถูกต้อง" value={fmtPct(p.proper_pct[LAST])} sub={`ประเทศ ${fmtPct(natPct('proper_tpd'))}`} />
-        <KpiCard label="% กำจัดไม่ถูกต้อง" value={<ImproperValue pct={p.improper_pct[LAST]} />} sub={`ประเทศ ${fmtPct(natPct('improper_tpd'))}`} />
+      <div className="kpi-grid">
+        <KpiCard
+          label={`ขยะเกิดขึ้น ${YEARS[LAST]}`}
+          value={`${fmtTon(p.waste_tpd[LAST])} ตัน/วัน`}
+          sub={<>ปี {YEARS[PREV]}: {fmtTon(p.waste_tpd[PREV])} ตัน/วัน{kgPerPerson && <span className="block">{kgPerPerson.toFixed(2)} กก./คน/วัน</span>}</>}
+        />
+        {handled.map((m) => (
+          <KpiCard
+            key={m.label}
+            label={m.label}
+            value={m.nk === 'improper_tpd' && m.pct[LAST] != null ? <ImproperValue pct={m.pct[LAST]} /> : fmtPct(m.pct[LAST])}
+            sub={
+              <>
+                {fmtTon(last[m.tpd])} ตัน/วัน
+                <span className="block">ปี {YEARS[PREV]}: {fmtPct(m.pct[PREV])} ({diffPp(m.pct[PREV], m.pct[LAST])})</span>
+                <span className="block">ประเทศ {fmtPct(natPct(m.nk))}</span>
+              </>
+            }
+          />
+        ))}
+        <KpiCard
+          label="ขยะตกค้าง"
+          value={`${fmtTon(last.waste_backlog_t)} ตัน`}
+          sub={
+            <>
+              ปี {YEARS[PREV]}: {fmtTon(prevRow.waste_backlog_t)} ตัน ({diffTon(prevRow.waste_backlog_t, last.waste_backlog_t)})
+              <span className="block">เท่ากับ {fmtDays(p.backlog_days[LAST])} เท่าของขยะรายวัน (อัตราส่วน ไม่ใช่จำนวนวันค้างจริง)</span>
+            </>
+          }
+        />
       </div>
 
       <Card title="7 ปี ขยะจังหวัดนี้ไปไหน">
@@ -111,7 +167,20 @@ function ProvinceDetail({ selected, go, reset }) {
           columns={YEARS.map((y, i) => ({
             label: String(y),
             top: fmtPct(p.improper_pct[i]),
-            sub: <Badge color={clusterColor(p.cluster[i])}>กลุ่ม {p.cluster[i]}</Badge>,
+            sub: p.cluster[i] == null ? <span className="muted small">ไม่มีข้อมูล</span> : <Badge color={clusterColor(p.cluster[i])}>กลุ่ม {p.cluster[i]}</Badge>,
+            tip: (
+              <>
+                <b>{selected} · ปี {y}</b>
+                <div className="tip-sub">{i ? `ความต่างเทียบปี ${y - 1}` : 'ปีแรกของข้อมูล'}</div>
+                {handled.map((m) => (
+                  <div key={m.label} className="tip-row">
+                    <span>{m.label}</span>
+                    <b>{fmtPct(m.pct[i])}</b>
+                    {i > 0 && <span className="tip-diff">{diffPp(m.pct[i - 1], m.pct[i])}</span>}
+                  </div>
+                ))}
+              </>
+            ),
             parts: [
               { name: 'รีไซเคิล', value: p.recycle_pct[i], color: SERIES.recycle },
               { name: 'กำจัดถูกต้อง', value: p.proper_pct[i], color: SERIES.proper },
@@ -119,6 +188,24 @@ function ProvinceDetail({ selected, go, reset }) {
             ],
           }))}
         />
+        <p className="muted small">ตัวเลขเหนือแท่ง = % กำจัดไม่ถูกต้อง · ชี้หรือแตะแท่งเพื่อดูค่าและความต่างจากปีก่อน</p>
+      </Card>
+
+      <Card title="ขยะตกค้างย้อนหลัง (ตัน)">
+        <TrendLines
+          years={YEARS}
+          ariaLabel={`ขยะตกค้างรายปีของ${selected} หน่วยตัน`}
+          series={[{ key: 'bl', name: 'ขยะตกค้าง', color: BACKLOG_LEVEL[2], values: backlog }]}
+          format={(v) => `${fmtTon(v)} ตัน`}
+          formatDiff={(d) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmtTon(Math.abs(d))} ตัน`}
+          formatTick={(v) => (v >= 1e6 ? `${v / 1e6} ล้าน` : fmtTon(v))}
+          height={220}
+        />
+      </Card>
+
+      <Card id="history" className="page-section" title={`ประวัติการอยู่กลุ่ม ${YEARS[0]}–${YEARS[LAST]}`}>
+        <GroupHistory yearly={yearly} name={selected} />
+        <p className="muted small">{MOVE_NOTE}</p>
       </Card>
 
       <div className="grid-2">
@@ -140,7 +227,13 @@ function ProvinceDetail({ selected, go, reset }) {
             </div>
           ))}
         </Card>
-        <Card title="ควรเร่งแก้อะไร">
+        <Card title="ประเด็นที่ควรตรวจสอบและติดตาม">
+          {warnings.length > 0 && (
+            <div className="warn-box">
+              <b>ข้อควรตรวจสอบข้อมูล</b>
+              <ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+            </div>
+          )}
           <ol className="policy-list">
             {actions.map(([title, why]) => (
               <li key={title}>
@@ -150,7 +243,8 @@ function ProvinceDetail({ selected, go, reset }) {
             ))}
           </ol>
           <p className="muted small policy-note">
-            สร้างจากข้อมูลของจังหวัดนี้เทียบกับทั้งประเทศ (ปี {YEARS[LAST]}) และทิศทาง 7 ปี ·{' '}
+            แนวทางประกอบการพิจารณา สร้างจากข้อมูลของจังหวัดนี้เทียบกับทั้งประเทศ (ปี {YEARS[LAST]}) และทิศทาง 7 ปี การย้ายกลุ่มอย่างเดียวไม่บอกสาเหตุ
+            · ตัวเลข “วัน” ของขยะตกค้างคืออัตราส่วนต่อขยะรายวัน ไม่ใช่จำนวนวันค้างจริง ·{' '}
             <Link to={`/clusters?c=${c}&year=${YEARS[LAST]}`}>ดูข้อเสนอของกลุ่ม {c}</Link>
           </p>
         </Card>

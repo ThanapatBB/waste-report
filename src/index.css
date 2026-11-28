@@ -311,7 +311,7 @@ html:has(.story) { scroll-snap-type: y mandatory; scroll-padding-top: 63px; }
 /* ป้ายกลุ่มของจังหวัดที่เลือก บนมุมขวาของแผนที่ */
 .map-badge { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 14px; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .col-left { flex: 999 1 640px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.col-right { flex: 1 1 470px; position: sticky; top: 84px; }
+.col-right { flex: 1 1 470px; position: sticky; top: calc(var(--header-h, 72px) + 12px); }
 .grid-2, .grid-3, .grid-4 { display: grid; gap: 16px; }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -448,8 +448,9 @@ button.group-card[aria-pressed='true'] { box-shadow: var(--card-shadow), 0 0 0 2
 .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 14px; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .card-sub { margin: -10px 0 12px; }
-.path-cell { width: 26px; height: 26px; border-radius: 8px; font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; transition: opacity 0.2s; }
-.path-cell.is-other { opacity: 0.32; }
+.path-cell { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; transition: opacity 0.2s; }
+.path-cell.is-other { opacity: 0.45; }
+.path-cell.is-other:hover, .path-cell.is-other:focus-visible { opacity: 1; }
 .path-table td, .path-table th { padding-top: 9px; padding-bottom: 9px; }
 .path-table th.path-year, .path-table td.path-year { text-align: center; padding-left: 3px; padding-right: 3px; width: 34px; }
 .path-table th.path-year { font-size: 12px; color: var(--ink2); font-weight: 500; }
@@ -611,71 +612,127 @@ button.group-card:active { transform: scale(0.98); }
 @keyframes esc-cat-pop { 0%, 22% { opacity: 0; transform: scale(0.4); } 32%, 70% { opacity: 1; transform: scale(1); } 85%, 100% { opacity: 0; transform: scale(0.8); } }
 @media (prefers-reduced-motion: reduce) { .esc-cat { animation: none; bottom: 30vh; } .esc-cat-bubble { animation: none; } }
 
-/* ---------- หน้าสรุปรวม: จังหวัดนี้ดีขึ้นไหม (pages/Summary.jsx) ---------- */
-.better-main { max-width: 900px; }
-.better-card { padding: 22px 24px 18px; }
-.better-name { font-family: var(--font-display); font-size: 34px; font-weight: 800; line-height: 1.2; }
-.better-headline { margin: 6px 0 2px; font-size: 20px; font-weight: 600; }
-.better-verdict { display: inline-block; padding: 2px 14px; border-radius: 999px; font-weight: 800; }
-.better-sub { margin: 0 0 10px; color: var(--ink2); font-size: 14px; }
-.better-plot { position: relative; }
-.better-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
-.better-col { cursor: default; transition: opacity 0.15s; }
-.better-tip { position: absolute; top: 0; transform: translateX(-50%); padding: 6px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 14px; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.better-note { margin: 10px 0 0; color: var(--ink2); font-size: 13px; line-height: 1.6; }
-@media (max-width: 600px) { .better-name { font-size: 28px; } .better-headline { font-size: 17px; } }
-.better-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.better-picker-label { font-weight: 700; }
-.better-search { flex: 1 1 240px; }
-.better-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* ---------- การย้ายกลุ่ม (components/GroupMoves.jsx) ---------- */
 .move-table td, .move-table th { text-align: left; }
 .move-table td:first-child { width: 70px; }
 .move-result { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; white-space: nowrap; }
 .move-foot { margin: 10px 0 0; }
 .axis-hint { display: flex; gap: 14px; color: var(--ink2); margin: 2px 0 0 4px; }
-.better-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
-.filter-step { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
-.filter-arrow { padding-bottom: 9px; color: var(--ink2); font-size: 18px; }
-.better-filter .filter-clear { align-self: flex-end; }
-.move-matrix th, .move-matrix td { text-align: center; padding: 8px 10px; }
-.move-matrix th:first-child, .move-matrix td:first-child { text-align: left; }
-.move-matrix td { font-size: 15px; font-weight: 700; }
-.link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
-.link-btn:hover { color: var(--accent); text-decoration: underline; }
+.move-headline { margin: 10px 0 2px; font-size: 20px; font-weight: 600; }
 .group-chip { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 
-/* Summary: spacious province rows with capsule statuses, without a cell grid. */
-.better-main { max-width: 1160px; }
-.matrix-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 20px 0 14px; }
-.matrix-search { display: flex; flex: 1 1 200px; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
-.matrix-search input { width: 100%; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
-.matrix-search input::placeholder { color: var(--ink2); font-weight: 400; }
-.matrix-filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.matrix-filters button { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; background: var(--field); font-size: 14px; }
-.matrix-filters button b { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--field); }
-.matrix-filters button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
-.matrix-count { margin: 12px 0; }
-.matrix-scroll { overflow-x: auto; isolation: isolate; }
-.move-matrix { min-width: 900px; border-collapse: separate; border-spacing: 0 10px; }
-.move-matrix th, .move-matrix td { padding: 14px 10px; border: 0; }
-.move-matrix thead th { background: var(--surface); height: 60px; font-size: 16px; font-weight: 600; }
-.move-matrix thead th small { display: block; font-size: 13px; font-weight: 400; margin-top: 3px; }
-.move-matrix tr > :first-child:not(.matrix-empty) { position: sticky; left: 0; z-index: 1; min-width: 165px; }
-.move-matrix thead tr > :first-child:not(.matrix-empty) { background: var(--surface); }
+/* ตารางจังหวัด × ปี เลื่อนในกรอบ หัวตารางค้างด้านบน */
+.matrix-scroll { max-height: min(560px, 70vh); overflow: auto; }
+.matrix-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+.matrix-scroll thead th.is-cur { background: color-mix(in oklab, var(--focus) 10%, var(--surface)); }
+/* ชื่อจังหวัดค้างด้านซ้ายเวลาเลื่อนดูปีทางขวาบนจอแคบ */
+.matrix-scroll td:first-child, .matrix-scroll th:first-child { position: sticky; left: 0; background: var(--surface); }
+.matrix-scroll td:first-child { z-index: 1; }
+.matrix-scroll thead th:first-child { z-index: 2; }
+.move-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.move-filter .pill-input { max-width: 260px; }
+.status-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.status-filter button { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); font-size: 14px; font-weight: 600; }
+.status-filter button b { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--field); }
+.status-filter button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.status-filter button:disabled { opacity: 0.4; cursor: default; }
+
+/* ตารางผลรายปี: แถวเว้นระยะ สถานะแบบแคปซูล (หน้าตาจากตารางหน้าสรุปรวมเดิม) */
+.matrix-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+.matrix-search, .matrix-sort { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
+.matrix-search { flex: 1 1 200px; }
+.matrix-search .pill-input { flex: none; width: 100%; font-weight: 400; }
+.matrix-count { margin: 12px 0 4px; }
+.matrix-scroll { isolation: isolate; }
+.move-matrix { min-width: 740px; border-collapse: separate; border-spacing: 0 10px; }
+.move-matrix th, .move-matrix td { padding: 8px 2px; border: 0; text-align: center; }
+.move-matrix .move-result { padding: 3px 7px; font-size: 12px; }
+.move-matrix thead th { height: 56px; font-size: 15px; font-weight: 600; }
+.move-matrix thead th small { display: block; font-size: 12px; font-weight: 400; margin-top: 2px; }
+.move-matrix thead th.is-cur { color: var(--ink); font-weight: 700; }
 .move-matrix tbody tr, .move-matrix tbody tr:hover { background: transparent; }
 .move-matrix tbody th, .move-matrix tbody td { background: var(--surface2); }
-.move-matrix tbody th { font-size: 14px; padding-left: 18px; border-radius: 14px 0 0 14px; }
-.move-matrix tbody td:last-child { border-radius: 0 14px 14px 0; }
-.move-matrix .link-btn { min-height: 32px; }
-.move-matrix thead .matrix-selected-year { color: var(--ink); font-weight: 700; }
-.move-matrix .matrix-empty { padding: 36px 18px; color: var(--ink2); text-align: left; font-weight: 400; }
+.move-matrix tbody td.is-cur { background: color-mix(in oklab, var(--focus) 10%, var(--surface2)); }
+.move-matrix tbody th:first-child { text-align: left; padding: 8px 6px 8px 12px; border-radius: 14px 0 0 14px; font-size: 14px; font-weight: 600; background: var(--surface2); }
+.move-matrix thead th:first-child { text-align: left; padding-left: 12px; }
+.move-matrix tbody td:last-child { border-radius: 0 14px 14px 0; padding-right: 8px; }
+.move-matrix th a { color: var(--ink); text-decoration: none; }
+.move-matrix th a:hover { color: var(--accent); text-decoration: underline; }
+.move-matrix .matrix-empty { padding: 36px 18px; text-align: left; color: var(--ink2); font-weight: 400; }
+.move-cell { padding: 0; border: 0; border-radius: 999px; background: none; }
+.move-cell:hover .move-result { filter: brightness(1.2); }
+.back-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 600px) {
   .matrix-toolbar > * { flex: 1 1 100%; }
   .matrix-toolbar .ui-select, .matrix-toolbar .ui-select-btn { width: 100%; }
-  .matrix-filters { display: grid; grid-template-columns: 1fr 1fr; }
-  .matrix-filters button { justify-content: space-between; }
-  .move-matrix tr > :first-child:not(.matrix-empty) { min-width: 140px; }
+  .status-filter { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .status-filter button { justify-content: space-between; }
 }
+
+/* ---------- ภาพรวม: ปุ่มลัด และส่วนต่างๆ ของหน้า (pages/Home.jsx) ---------- */
+.jump-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.jump-nav a { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; }
+.jump-nav a:hover { border-color: var(--accent); color: var(--ink); }
+.jump-nav a[aria-current] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.page-section { scroll-margin-top: calc(var(--header-h, 72px) + 12px); }
+section.page-section:not(.card) { display: flex; flex-direction: column; gap: 16px; }
+section.page-section:not(.card) ~ section.page-section { margin-top: 16px; }
+.section-note { margin: 0; }
+.group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 12px; }
+.group-pick { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-top: 6px solid var(--group); }
+.group-pick.is-on { box-shadow: var(--card-shadow), 0 0 0 2px var(--group); background: color-mix(in oklab, var(--group) 10%, var(--surface)); }
+.group-pick > button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0; border: 0; background: none; text-align: left; }
+.group-pick .kpi-value { font-size: 28px; }
+.group-stats { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
+.group-stats > span { display: flex; justify-content: space-between; gap: 8px; }
+.reference-line { margin: 0; font-size: 15px; }
+.three-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.stat-line { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.stat-line > span:first-child { display: flex; align-items: center; gap: 6px; }
+.stat-line > b { font-size: 30px; line-height: 1.15; }
+.stat-line > b small { font-size: 15px; font-weight: 500; color: var(--ink2); }
+.level-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.level-counts li { display: flex; align-items: center; gap: 8px; }
+.level-counts b { margin-left: auto; }
+.map-stack { display: flex; flex-direction: column; gap: 10px; }
+.map-layers { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.map-stack .map-panel { height: max(520px, calc(100vh - var(--header-h, 72px) - 90px)); }
+.kpi-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+
+/* ---------- กราฟและ tooltip ---------- */
+.plot { width: 100%; min-width: 0; }
+.plot svg { display: block; max-width: 100%; overflow: visible; }
+.plot-hit { cursor: pointer; outline: none; }
+.plot-hit:focus-visible rect { stroke: var(--focus); stroke-width: 2; }
+.plot-selected { fill: var(--focus); opacity: 0.08; }
+.plot-cursor { stroke: var(--ink2); stroke-opacity: 0.5; stroke-dasharray: 3 3; }
+.scale-controls, .scale-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.scale-controls > b { margin-right: 4px; }
+.scale-controls button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); font-weight: 600; font-size: 13px; }
+.scale-controls button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.scale-range { margin-top: 10px; }
+.scale-range label { display: inline-flex; align-items: center; gap: 6px; }
+.scale-range input { width: 84px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.scale-note { margin: 8px 0 10px; }
+.legend-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); font-size: 13px; }
+.legend-chip[aria-pressed='false'] { background: transparent; color: var(--ink2); text-decoration: line-through; }
+.legend-chip[aria-pressed='false'] .swatch { opacity: 0.3; }
+.tip-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tip-bars button { width: 100%; display: grid; grid-template-columns: 52px minmax(40px, 1fr) 168px; align-items: center; gap: 10px; min-height: 36px; padding: 0 6px; border: 0; border-radius: 8px; background: none; font-size: 13px; text-align: left; }
+.tip-bars button:hover { background: var(--field); }
+.stack-col[tabindex] { cursor: pointer; border-radius: 8px; }
+.stack-missing { margin: auto; font-size: 11px; color: var(--ink2); text-align: center; }
+.tip { position: fixed; left: 0; top: 0; z-index: 4000; width: max-content; max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28); color: var(--ink); font-size: 13px; line-height: 1.5; pointer-events: none; }
+.tip > b { display: block; }
+.tip-sub { color: var(--ink2); font-size: 12px; }
+.tip-row { display: flex; align-items: baseline; gap: 10px; }
+.tip-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
+.tip-diff { min-width: 62px; text-align: right; color: var(--ink2); font-size: 12px; }
+.tip-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+.tip-table th, .tip-table td { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; }
+.tip-table th:first-child { padding-left: 0; text-align: left; }
+.tip-table thead th { color: var(--ink2); }
+@media (max-width: 600px) { .tip-bars button { grid-template-columns: 52px minmax(0, 1fr); } .tip-bars .rank-text { grid-column: 2; text-align: left; } }
 
 /* ---------- หน้าข่าวกับข้อมูล (/news) ---------- */
 .news-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

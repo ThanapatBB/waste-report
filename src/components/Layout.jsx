@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import { YEARS } from '../lib/data'
 import { SHOW_AVG, SHOW_TREND } from '../lib/features'
@@ -8,8 +9,9 @@ import HangingBin from './HangingBin'
 export function Header({ title, subtitle, children }) {
   const { province } = useSelection()
   const modelsYear = useModelsYear()
+  const ref = useHeaderHeight()
   return (
-    <header className="site-header">
+    <header className="site-header" ref={ref}>
       <div className="header-inner">
         <Link to="/" className="brand">
           <img className="brand-logo" src="/logo.png" width="72" height="72" alt="" />
@@ -25,7 +27,6 @@ export function Header({ title, subtitle, children }) {
           <NavLink to="/overview">ภาพรวม</NavLink>
           <NavLink to={province ? `/province/${encodeURIComponent(province)}` : '/province'}>ค้นหาจังหวัด</NavLink>
           {SHOW_TREND && <NavLink to={province ? `/trend?p=${encodeURIComponent(province)}` : '/trend'}>การเปลี่ยนแปลง</NavLink>}
-          <NavLink to="/summary">สรุปรวม</NavLink>
           <NavLink to="/news">ข่าว</NavLink>
           {modelsYear ? (
             <NavLink to={`/models?year=${modelsYear}`}>ทดสอบโมเดล</NavLink>
@@ -38,6 +39,26 @@ export function Header({ title, subtitle, children }) {
       <HangingBin />
     </header>
   )
+}
+
+// หัวเว็บติดด้านบนและสูงไม่เท่ากันตามความกว้างจอ (เมนูขึ้นบรรทัดใหม่) จึงวัดจริงเก็บไว้ใน --header-h
+// ใช้ตอนเลื่อนไปยังส่วนต่างๆ ไม่ให้ไปหยุดใต้หัวเว็บ
+function useHeaderHeight() {
+  const ref = useRef(null)
+  useEffect(() => {
+    const el = ref.current
+    const root = document.documentElement
+    const measure = () => root.style.setProperty('--header-h', `${el.offsetHeight}px`)
+    // วัดทันทีก่อน การเลื่อนไปยัง #ส่วน ตอนเปิดหน้าจะได้ใช้ค่าที่ถูกต้อง
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--header-h')
+    }
+  }, [])
+  return ref
 }
 
 // top = แถวเต็มความกว้างเหนือทั้งสองคอลัมน์ (เช่นแท็บ) ให้แผนที่เริ่มเสมอกับการ์ดแรก
@@ -60,7 +81,7 @@ export function TwoColumn({ left, right, top }) {
     <main className="two-col">
       {top && <div className="two-col-top">{top}</div>}
       <div className="col-left">{left}</div>
-      <div className="col-right">{right}</div>
+      {right && <div className="col-right">{right}</div>}
     </main>
   )
 }

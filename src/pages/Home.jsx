@@ -145,7 +145,7 @@ export default function Home() {
   // แนวโน้ม 7 ปี ทั้งประเทศตามแท็บ
   const trendVal = (n) =>
     tab === 'rec' ? (n.recycle_tpd / n.waste_tpd) * 100 : tab === 'bl' ? n.backlog_t / n.waste_tpd : (n.improper_tpd / n.waste_tpd) * 100
-  const trendTitle = { dis: '% กำจัดไม่ถูกต้อง', rec: '% นำกลับมาใช้', bl: 'วันตกค้าง (ถ่วงน้ำหนัก)' }[tab]
+  const trendTitle = { dis: '% กำจัดไม่ถูกต้อง', rec: '% นำกลับมาใช้', bl: 'วันตกค้าง' }[tab]
   const trendColor = tab === 'rec' ? SERIES.recycle : tab === 'bl' ? BACKLOG_LEVEL[2] : SERIES.improper
 
   const sel = selected && snaps[selected]
@@ -183,7 +183,7 @@ export default function Home() {
             ) : tab === 'bl' ? (
               <>
                 <KpiCard label="ขยะตกค้างสะสมทั้งประเทศ" value={`${fmtTon(nat.backlog_t)} ตัน`} color={BACKLOG_LEVEL[2]} />
-                <KpiCard label="วันตกค้าง (ถ่วงน้ำหนัก)" value={`${fmtDays(nat.backlog_t / nat.waste_tpd)} วัน`} sub="ขยะตกค้างเท่ากับขยะที่เกิดกี่วัน" />
+                <KpiCard label="วันตกค้าง" value={`${fmtDays(nat.backlog_t / nat.waste_tpd)} วัน`} sub="ขยะตกค้างเท่ากับขยะที่เกิดกี่วัน" />
               </>
             ) : (
               <>

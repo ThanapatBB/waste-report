@@ -1,284 +1,145 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useData } from '../lib/DataContext'
 import { useSelection } from '../lib/SelectionContext'
 import { SHOW_AVG } from '../lib/features'
 import { YEARS } from '../lib/data'
-import { BACKLOG_LEVEL, BACKLOG_LEVEL_NAMES, CLUSTER5, DELTA, FLOW, GROUP4, REC_LEVEL, REC_LEVEL_NAMES, SERIES } from '../lib/colors'
+import { BACKLOG_LEVEL, BACKLOG_LEVEL_NAMES, CLUSTER5, DELTA, REC_LEVEL, REC_LEVEL_NAMES, SERIES } from '../lib/colors'
 import { fmtDays, fmtPct, fmtTon } from '../lib/format'
 import { backlogName, clusterColor, provinceSnapshot, recName } from '../lib/model'
+import { countMoves, MOVE_KEYS, MOVE_NOTE, MOVE_WORDS, pathOf } from '../lib/moves'
+import { useMediaQuery } from '../lib/hooks'
 import { Badge, Card, Header, Tabs, TwoColumn } from '../components/Layout'
-import { BarChartV, Donut, KpiCard, RankBars, SeriesLegend, StackedBar100 } from '../components/charts'
+import { TipBars } from '../components/charts'
+import TrendLines from '../components/TrendLines'
+import { CountChart, GroupChip, MoveMatrix } from '../components/GroupMoves'
 import ThailandMap from '../components/ThailandMap'
-import ImproperValue from '../components/ImproperValue'
+import MapInfoCard from '../components/MapInfoCard'
 import Select from '../components/Select'
+import HomeAvg from './HomeAvg'
 
+const LATEST = YEARS.at(-1)
 const YEAR_OPTIONS = [...(SHOW_AVG ? [{ value: 'avg', label: 'เฉลี่ย 7 ปี' }] : []), ...YEARS.map((y) => ({ value: y, label: String(y) }))]
-const TAB_LABELS = { dis: 'การกำจัด', rec: 'รีไซเคิล', bl: 'ขยะตกค้าง' }
+// ชั้นข้อมูลบนแผนที่ (?tab= ในลิงก์เดิมยังใช้ได้)
+const LAYERS = { dis: 'กลุ่มจังหวัด', rec: 'รีไซเคิล', bl: 'ขยะตกค้าง' }
+// ปุ่มลัดไปแต่ละส่วนของหน้า ตามลำดับเนื้อหา
+const SECTIONS = [
+  ['groups', 'กลุ่มจังหวัด'],
+  ['situation', 'สถานการณ์ขยะ'],
+  ['trend', 'แนวโน้มย้อนหลัง'],
+  ['moves', 'การย้ายกลุ่ม'],
+]
+const share = (part, whole) => (whole ? (part / whole) * 100 : null)
+const byThai = (a, b) => a.localeCompare(b, 'th')
 
 export default function Home() {
+  const [params] = useSearchParams()
+  // โหมดเฉลี่ย 7 ปี (ปิดอยู่ด้วย SHOW_AVG) ใช้หน้าตาแยกต่างหาก
+  return SHOW_AVG && params.get('year') === 'avg' ? <HomeAvg /> : <Overview />
+}
+
+function Overview() {
   const data = useData()
-  const { yearly, avg4, names } = data
-  const [params, setParams] = useSearchParams()
+  const { yearly, names } = data
+  const [params] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   // ปีในลิงก์ที่ไม่มีข้อมูล (เช่น 2570) ใช้ปีล่าสุดแทน
-  const yearParam = params.get('year')
-  // ปิดโหมดเฉลี่ยอยู่ (SHOW_AVG) ลิงก์ ?year=avg จะแสดงปีล่าสุดแทน
-  const year = SHOW_AVG && yearParam === 'avg' ? 'avg' : YEARS.includes(Number(yearParam)) ? Number(yearParam) : 2568
-  const isAvg = year === 'avg'
-  // แท็บที่ไม่มีแล้ว (เช่น g4 เดิม ซึ่งรวมเข้าแท็บการกำจัดตอนเฉลี่ย 7 ปี) ใช้แท็บการกำจัดแทน
+  const year = YEARS.includes(Number(params.get('year'))) ? Number(params.get('year')) : LATEST
   const tabParam = params.get('tab')
-  const tab = tabParam in TAB_LABELS ? tabParam : 'dis'
+  const layer = Object.hasOwn(LAYERS, tabParam ?? '') ? tabParam : 'dis'
   const { province, setProvince } = useSelection()
   // ลิงก์ที่มี ?p= ใช้ค่านั้น ไม่มีก็ใช้จังหวัดที่เลือกค้างไว้จากหน้าอื่น (ชื่อที่ไม่มีในข้อมูลไม่นับ)
   const fromUrl = params.get('p')
   const selected = fromUrl != null ? (yearly.provinces[fromUrl] ? fromUrl : '') : province
+  const narrow = useMediaQuery('(max-width: 1219px)')
   usePageTitle('ภาพรวม')
   // จำจังหวัดจากลิงก์ เฉพาะตอนที่ ?p= เปลี่ยน (ไม่ผูกกับ province เพื่อไม่ให้ปุ่มปิดถูกเลือกกลับ)
   useEffect(() => {
     if (fromUrl && yearly.provinces[fromUrl]) setProvince(fromUrl)
   }, [fromUrl, setProvince, yearly])
 
-  const update = useCallback(
-    (patch) => {
-      if ('p' in patch) setProvince(patch.p)
-      const next = new URLSearchParams(params)
-      Object.entries(patch).forEach(([k, v]) => (v == null || v === '' ? next.delete(k) : next.set(k, v)))
-      setParams(next, { replace: true })
-    },
-    [params, setParams, setProvince],
-  )
+  // เปลี่ยนตัวเลือกแล้วคง #ส่วน ใน URL ไว้ (hash ไม่เปลี่ยน หน้าไม่เลื่อน)
+  const update = (patch) => {
+    if ('p' in patch) setProvince(patch.p)
+    const next = new URLSearchParams(params)
+    Object.entries(patch).forEach(([k, v]) => (v == null || v === '' ? next.delete(k) : next.set(k, v)))
+    navigate({ search: `?${next}`, hash: location.hash }, { replace: true })
+  }
 
   const snaps = useMemo(
     () => Object.fromEntries(names.map((n) => [n, provinceSnapshot(data, n, year)])),
     [data, names, year],
   )
-  const nat = yearly.national[isAvg ? 'avg' : year]
 
-  // ระบายสี + สัญลักษณ์ตามแท็บ
+  // ระบายสี + สัญลักษณ์ตามชั้นข้อมูล
   const scheme = useMemo(() => {
-    const count = (fn, k) => names.filter((n) => fn(snaps[n]) === k).length
-    if (tab === 'rec')
-      return {
-        key: (s) => s.rec_level,
-        color: (s) => REC_LEVEL[s.rec_level - 1],
-        legend: REC_LEVEL_NAMES.map((l, i) => ({ key: i + 1, color: REC_LEVEL[i], label: l, count: count((s) => s.rec_level, i + 1) })),
-      }
-    if (tab === 'bl')
-      return {
-        key: (s) => s.backlog_level,
-        color: (s) => BACKLOG_LEVEL[s.backlog_level - 1],
-        legend: BACKLOG_LEVEL_NAMES.map((l, i) => ({ key: i + 1, color: BACKLOG_LEVEL[i], label: l, count: count((s) => s.backlog_level, i + 1) })),
-      }
-    // การกำจัด: เฉลี่ย 7 ปีใช้ 4 กลุ่มจาก result_avg, รายปีใช้ 5 กลุ่มจาก result_yearly
-    if (isAvg)
-      return {
-        key: (s) => s.group4,
-        color: (s) => GROUP4[s.group4 - 1],
-        legend: Object.entries(avg4.group_names).map(([g, l]) => ({ key: +g, color: GROUP4[g - 1], label: `กลุ่ม ${g} ${l}`, count: count((s) => s.group4, +g) })),
-      }
+    const count = (key, k) => names.filter((n) => snaps[n][key] === k).length
+    const levels = (key, colors, labels) => ({
+      key: (s) => s[key],
+      color: (s) => colors[s[key] - 1],
+      legend: labels.map((label, i) => ({ key: i + 1, color: colors[i], label, count: count(key, i + 1) })),
+    })
+    if (layer === 'rec') return levels('rec_level', REC_LEVEL, REC_LEVEL_NAMES)
+    if (layer === 'bl') return levels('backlog_level', BACKLOG_LEVEL, BACKLOG_LEVEL_NAMES)
     return {
       key: (s) => s.cluster,
       color: (s) => CLUSTER5[s.cluster - 1],
-      legend: yearly.cluster_ids.map((c) => ({ key: c, color: CLUSTER5[c - 1], label: `กลุ่ม ${c} ${yearly.cluster_names[c]}`, count: count((s) => s.cluster, c) })),
+      legend: yearly.cluster_ids.map((c) => ({ key: c, color: CLUSTER5[c - 1], label: `กลุ่ม ${c} ${yearly.cluster_names[c]}`, count: count('cluster', c) })),
     }
-  }, [tab, isAvg, names, snaps, avg4, yearly])
+  }, [layer, names, snaps, yearly])
 
-  // กลุ่มที่เน้นบนแผนที่ (จากสัญลักษณ์หรือการ์ดสรุป 4 กลุ่ม) ผูกกับแท็บ+ปี เปลี่ยนแล้วล้างเอง
+  // กลุ่มที่เน้นบนแผนที่ ผูกกับชั้นข้อมูล+ปี เปลี่ยนแล้วล้างเอง
   const [focusState, setFocusState] = useState({ scope: '', key: null })
-  const scope = `${tab}|${year}`
+  const scope = `${layer}|${year}`
   const focus = focusState.scope === scope ? focusState.key : null
   const setFocus = (key) => setFocusState({ scope, key })
   const pickGroup = (g) => {
-    // การ์ดกลุ่มใช้สีแท็บการกำจัด ถ้าอยู่แท็บอื่นสลับมาก่อน, กดซ้ำเพื่อยกเลิก
-    // จังหวัดที่เลือกอยู่จะทำให้จังหวัดอื่นจางหมด จึงล้างการเลือกออกเพื่อให้เห็นทั้งกลุ่ม
-    const off = tab === 'dis' && focus === g
-    if (tab !== 'dis' || (!off && selected)) update({ tab: 'dis', ...(off ? {} : { p: null }) })
+    // กดซ้ำเพื่อยกเลิก · จังหวัดที่เลือกอยู่จะทำให้จังหวัดอื่นจางหมด จึงล้างการเลือกเพื่อให้เห็นทั้งกลุ่ม
+    const off = layer === 'dis' && focus === g
+    if (layer !== 'dis' || (!off && selected)) update({ tab: 'dis', ...(off ? {} : { p: null }) })
     setFocusState({ scope: `dis|${year}`, key: off ? null : g })
-    // จอแคบแผนที่อยู่ด้านล่าง เลื่อนให้เห็น
     document.querySelector('.map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }
 
   const colorOf = useCallback((n) => snaps[n] && scheme.color(snaps[n]), [snaps, scheme])
   const keyOf = useCallback((n) => snaps[n] && scheme.key(snaps[n]), [snaps, scheme])
-
-  // KPI ใบที่ 3
-  const kpi3 = {
-    // กลุ่มสุดท้าย = ควรปรับปรุง (รายปีคือกลุ่ม 5, เฉลี่ย 7 ปีคือกลุ่ม 4)
-    dis: { label: `จังหวัดกลุ่ม ${scheme.legend.at(-1)?.key}`, value: `${scheme.legend.at(-1)?.count ?? 0} จังหวัด` },
-    rec: { label: '% นำกลับมาใช้ทั้งประเทศ', value: fmtPct((nat.recycle_tpd / nat.waste_tpd) * 100) },
-    bl: { label: 'จังหวัดตกค้างมาก', value: `${scheme.legend[3]?.count ?? 0} จังหวัด` },
-  }[tab]
-
-  // KPI เฉลี่ย 7 ปีตามแท็บ: ค่าทั้งประเทศของแท็บนั้น + จำนวนจังหวัดที่แย่กว่าค่าประเทศ
-  // (คิดจาก raw_yearly ไม่ใช้ระดับรีไซเคิล/ตกค้างใน result_avg)
-  const natPct = (k) => (nat[k] / nat.waste_tpd) * 100
-  const natDays = nat.backlog_t / nat.waste_tpd
-  const countAvg = (fn) => `${names.filter((n) => fn(avg4.provinces[n])).length} จังหวัด`
-  const avgKpis = isAvg && {
-    dis: [
-      { label: '% กำจัดไม่ถูกต้อง', value: fmtPct(natPct('improper_tpd')), sub: `${fmtTon(nat.improper_tpd)} ตัน/วัน`, color: DELTA.improper },
-      { label: 'จังหวัดกำจัดไม่ถูกต้องสูงกว่าค่าประเทศ', value: countAvg((a) => a.improper_pct > natPct('improper_tpd')), sub: `ค่าประเทศ ${fmtPct(natPct('improper_tpd'))}` },
-    ],
-    rec: [
-      { label: '% นำกลับมาใช้', value: fmtPct(natPct('recycle_tpd')), sub: `${fmtTon(nat.recycle_tpd)} ตัน/วัน`, color: SERIES.recycle },
-      { label: 'จังหวัดรีไซเคิลต่ำกว่าค่าประเทศ', value: countAvg((a) => a.recycle_pct < natPct('recycle_tpd')), sub: `ค่าประเทศ ${fmtPct(natPct('recycle_tpd'))}` },
-    ],
-    bl: [
-      { label: 'ขยะตกค้าง (เฉลี่ยต่อปี)', value: `${(nat.backlog_t / 1e6).toFixed(1)} ล้านตัน`, sub: `≈ ${fmtDays(natDays)} วันของขยะที่เกิดขึ้น`, color: BACKLOG_LEVEL[2] },
-      { label: 'จังหวัดตกค้างมากกว่าค่าประเทศ', value: countAvg((a) => a.backlog_days > natDays), sub: `ค่าประเทศ ${fmtDays(natDays)} วัน` },
-    ],
-  }[tab]
-
-  // ขยะกำจัดไม่ถูกต้องแยกตามกลุ่ม: รายปีใช้กลุ่ม 1–5 ของปีนั้น, เฉลี่ย 7 ปีใช้กลุ่มเฉลี่ย 4 กลุ่ม (result_avg)
-  const improperGroups = isAvg
-    ? Object.entries(avg4.group_names).map(([g, name]) => ({
-        label: name,
-        color: GROUP4[g - 1],
-        value: names
-          .filter((n) => avg4.provinces[n].group === +g)
-          .reduce((a, n) => a + (avg4.provinces[n].waste_tpd * avg4.provinces[n].improper_pct) / 100, 0),
-      }))
-    : yearly.cluster_ids.map((c, i) => ({ label: `กลุ่ม ${c}`, color: CLUSTER5[c - 1], value: nat.improper_by_cluster[i] }))
-  const improperTotal = improperGroups.reduce((a, g) => a + g.value, 0)
-
-  // แนวโน้ม 7 ปี ทั้งประเทศตามแท็บ
-  const trendVal = (n) =>
-    tab === 'rec' ? (n.recycle_tpd / n.waste_tpd) * 100 : tab === 'bl' ? n.backlog_t / n.waste_tpd : (n.improper_tpd / n.waste_tpd) * 100
-  const trendTitle = { dis: '% กำจัดไม่ถูกต้อง', rec: '% นำกลับมาใช้', bl: 'วันตกค้าง (ถ่วงน้ำหนัก)' }[tab]
-  const trendColor = tab === 'rec' ? SERIES.recycle : tab === 'bl' ? BACKLOG_LEVEL[2] : SERIES.improper
-
   const sel = selected && snaps[selected]
-
-  // แท็บอยู่แถวบนเหนือทั้งสองคอลัมน์ ให้แผนที่เริ่มเสมอกับการ์ด KPI
-  const tabs = (
-    <Tabs
-      tabs={[
-        { key: 'dis', label: TAB_LABELS.dis },
-        { key: 'rec', label: TAB_LABELS.rec },
-        { key: 'bl', label: TAB_LABELS.bl },
-      ]}
-      value={tab}
-      onChange={(t) => update({ tab: t })}
-      extra={<Link className="tab-link" to={`/clusters?year=${year}`}>กลุ่มจังหวัด</Link>}
-    />
+  const selBadge = sel && (
+    layer === 'rec' ? (
+      <Badge color={REC_LEVEL[sel.rec_level - 1]}>ระดับรีไซเคิล · {recName(sel.rec_level) ?? 'ไม่มีข้อมูล'}</Badge>
+    ) : layer === 'bl' ? (
+      <Badge color={BACKLOG_LEVEL[sel.backlog_level - 1]}>ระดับขยะตกค้าง · {backlogName(sel.backlog_level) ?? 'ไม่มีข้อมูล'}</Badge>
+    ) : sel.cluster == null ? (
+      <Badge color="var(--ink2)">ไม่มีข้อมูลกลุ่ม</Badge>
+    ) : (
+      <Badge color={clusterColor(sel.cluster)}>กลุ่ม {sel.cluster} {yearly.cluster_names[sel.cluster]}</Badge>
+    )
   )
 
-  const left = (
-    <>
-      <div className="grid-3">
-        {/* เฉลี่ย 7 ปี: ขยะรวม + KPI เฉลี่ยตามแท็บ / รายปี: การ์ด 2 ใบแรกเปลี่ยนตามแท็บ (รีไซเคิล/ขยะตกค้างแสดงตัวเลขของเรื่องนั้นแทนขยะรวมและการกำจัด) */}
-        {isAvg ? (
-          <>
-            <KpiCard label="ขยะเกิดขึ้นทั้งประเทศ" value={`${fmtTon(nat.waste_tpd)} ตัน/วัน`} />
-            {avgKpis.map((k) => <KpiCard key={k.label} {...k} />)}
-          </>
-        ) : (
-          <>
-            {tab === 'rec' ? (
-              <>
-                <KpiCard label="ขยะนำกลับมาใช้ทั้งประเทศ" value={`${fmtTon(nat.recycle_tpd)} ตัน/วัน`} sub={`จากขยะเกิดขึ้น ${fmtTon(nat.waste_tpd)} ตัน/วัน`} color={SERIES.recycle} />
-                <KpiCard label="จังหวัดรีไซเคิลสูง" value={`${scheme.legend[3]?.count ?? 0} จังหวัด`} sub={`รีไซเคิลต่ำ ${scheme.legend[0]?.count ?? 0} จังหวัด`} />
-              </>
-            ) : tab === 'bl' ? (
-              <>
-                <KpiCard label="ขยะตกค้างสะสมทั้งประเทศ" value={`${fmtTon(nat.backlog_t)} ตัน`} color={BACKLOG_LEVEL[2]} />
-                <KpiCard label="วันตกค้าง (ถ่วงน้ำหนัก)" value={`${fmtDays(nat.backlog_t / nat.waste_tpd)} วัน`} sub="ขยะตกค้างเท่ากับขยะที่เกิดกี่วัน" />
-              </>
-            ) : (
-              <>
-                <KpiCard label="ขยะเกิดขึ้นทั้งประเทศ" value={`${fmtTon(nat.waste_tpd)} ตัน/วัน`} />
-                <KpiCard
-                  label="% กำจัดไม่ถูกต้อง"
-                  value={fmtPct((nat.improper_tpd / nat.waste_tpd) * 100)}
-                  sub={`${fmtTon(nat.improper_tpd)} ตัน/วัน`}
-                  color={DELTA.improper}
-                />
-              </>
-            )}
-            <KpiCard label={kpi3.label} value={kpi3.value} />
-          </>
+  const map = (
+    <div className="map-stack">
+      <div className="map-layers">
+        <span className="small muted">สีแผนที่ · ปี {year}</span>
+        <Tabs tabs={Object.entries(LAYERS).map(([key, label]) => ({ key, label }))} value={layer} onChange={(t) => update({ tab: t })} />
+      </div>
+      <ThailandMap
+        colorOf={colorOf}
+        keyOf={keyOf}
+        selected={selected}
+        onSelect={(p) => update({ p })}
+        legend={scheme.legend}
+        legendTitle={LAYERS[layer]}
+        focus={focus}
+        onFocusChange={setFocus}
+      >
+        {sel && (
+          // key ทำให้การ์ดเด้งขึ้นใหม่เมื่อเปลี่ยนจังหวัด
+          <MapInfoCard key={selected} name={selected} snap={sel} period={`ปี ${year}`} badge={selBadge} onClose={() => update({ p: null })} />
         )}
-      </div>
-
-      <div className="grid-2">
-        <Card title="ขยะกำจัดผิดวิธี มาจากกลุ่มไหนมากสุด">
-          <BarChartV
-            ariaLabel="ขยะกำจัดไม่ถูกต้องแยกตามกลุ่ม"
-            items={improperGroups.map((g) => ({
-              ...g,
-              text: `${fmtTon(g.value)} (${fmtPct((g.value / improperTotal) * 100)})`,
-            }))}
-          />
-          <p className="muted small">ตัน/วัน (% ของทั้งประเทศ){isAvg && ' · แบ่งตามกลุ่มเฉลี่ย 4 กลุ่ม'}</p>
-        </Card>
-        <Card title={`แต่ละระดับมีกี่จังหวัด · ${TAB_LABELS[tab]}`}>
-          <Donut
-            ariaLabel="สัดส่วนจังหวัด"
-            center={<><b>77</b><span>จังหวัด</span></>}
-            items={scheme.legend.map((l) => ({ label: l.label, value: l.count, color: l.color }))}
-          />
-        </Card>
-      </div>
-
-      {/* แนวโน้มรายปีแสดงเฉพาะโหมดรายปี (โหมดเฉลี่ย 7 ปีไม่แสดง) */}
-      {!isAvg && (
-        <Card title={`${trendTitle} ทั้งประเทศ 7 ปีขยับไปทางไหน`}>
-          <BarChartV
-            ariaLabel={`${trendTitle} รายปี`}
-            items={YEARS.map((y) => {
-              const v = trendVal(yearly.national[y])
-              return { label: String(y), value: v, color: trendColor, dim: y !== year, text: tab === 'bl' ? fmtDays(v) : fmtPct(v) }
-            })}
-          />
-          {tab === 'bl' && <p className="muted small">หมายเหตุ: ปี 2567 หลายจังหวัดใช้ค่าขยะตกค้างซ้ำปีก่อน</p>}
-        </Card>
-      )}
-
-
-      {isAvg && <Avg4Section tab={tab} focus={tab === 'dis' ? focus : null} onPick={pickGroup} />}
-    </>
-  )
-
-  const right = (
-    <ThailandMap
-      colorOf={colorOf}
-      keyOf={keyOf}
-      selected={selected}
-      onSelect={(p) => update({ p })}
-      legend={scheme.legend}
-      legendTitle={TAB_LABELS[tab]}
-      focus={focus}
-      onFocusChange={setFocus}
-    >
-      {sel && (
-        // key ทำให้การ์ดเด้งขึ้นใหม่เมื่อเปลี่ยนจังหวัด
-        <div className="info-card" key={selected}>
-          <button className="close" aria-label="ปิด" onClick={() => update({ p: null })}>×</button>
-          <h3>{selected}</h3>
-          <div className="muted small">{isAvg ? 'เฉลี่ย 7 ปี' : `ปี ${year}`}</div>
-          {/* ป้ายเปลี่ยนตามแท็บ ให้ตรงกับสีที่จังหวัดนี้ได้บนแผนที่ */}
-          {tab === 'rec' ? (
-            <Badge color={REC_LEVEL[sel.rec_level - 1]}>ระดับรีไซเคิล · {recName(sel.rec_level)}</Badge>
-          ) : tab === 'bl' ? (
-            <Badge color={BACKLOG_LEVEL[sel.backlog_level - 1]}>ระดับขยะตกค้าง · {backlogName(sel.backlog_level)}</Badge>
-          ) : isAvg ? (
-            <Badge color={GROUP4[sel.group4 - 1]}>กลุ่ม {sel.group4} {avg4.group_names[sel.group4]} (เฉลี่ย 7 ปี)</Badge>
-          ) : (
-            <Badge color={clusterColor(sel.cluster)}>กลุ่ม {sel.cluster} {yearly.cluster_names[sel.cluster]}</Badge>
-          )}
-          <dl>
-            <dt>ขยะเกิดขึ้น</dt><dd>{fmtTon(sel.waste_tpd)} ตัน/วัน</dd>
-            <dt>รีไซเคิล</dt><dd>{fmtPct(sel.recycle_pct)}</dd>
-            <dt>กำจัดถูกต้อง</dt><dd>{fmtPct(sel.proper_pct)}</dd>
-            <dt>กำจัดไม่ถูกต้อง</dt><dd><ImproperValue pct={sel.improper_pct} compact /></dd>
-            <dt>ขยะตกค้าง</dt><dd>{fmtDays(sel.backlog_days)} วัน</dd>
-            <dt>ระดับ</dt><dd>{recName(sel.rec_level)} · {backlogName(sel.backlog_level)}</dd>
-          </dl>
-          <Link to={`/province/${encodeURIComponent(selected)}`}>ดูข้อมูลจังหวัด →</Link>
-        </div>
-      )}
-    </ThailandMap>
+      </ThailandMap>
+    </div>
   )
 
   return (
@@ -286,80 +147,278 @@ export default function Home() {
       <Header title="ขยะทั่วไทย ไปจบที่ไหน" subtitle="ส่องการกำจัด รีไซเคิล และขยะตกค้าง ปี 2562–2568">
         <Select label="เลือกปี" align="right" value={year} onChange={(v) => update({ year: v })} options={YEAR_OPTIONS} />
       </Header>
-      <TwoColumn top={tabs} left={left} right={right} />
+      <TwoColumn
+        top={
+          <nav className="jump-nav" aria-label="ไปยังส่วนของหน้า">
+            {SECTIONS.map(([id, label]) => (
+              <Link key={id} to={{ search: location.search, hash: `#${id}` }} replace aria-current={location.hash === `#${id}` ? 'location' : undefined}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+        }
+        left={
+          <>
+            <GroupsSection year={year} focus={layer === 'dis' ? focus : null} onPick={pickGroup} />
+            {/* จอแคบ: แผนที่อยู่ติดกับการ์ดกลุ่ม ไม่ไปอยู่ท้ายหน้า */}
+            {narrow && map}
+            <SituationSection year={year} snaps={snaps} />
+            <TrendSection year={year} />
+            <MovesSection year={year} params={params} update={update} />
+          </>
+        }
+        right={narrow ? null : map}
+      />
     </>
   )
 }
 
-// 10 จังหวัดที่ต้องปรับปรุงตามแท็บ (ค่าเฉลี่ย 7 ปีจาก raw_yearly), dir = -1 มากไปน้อย / 1 น้อยไปมาก
-// max = null ให้แท่งยาวเทียบอันดับ 1 (วันตกค้างบางจังหวัดหลักพัน)
-const TOP10 = {
-  dis: { title: '10 จังหวัดกำจัดขยะผิดวิธีมากที่สุด', key: 'improper_pct', dir: -1, max: 100, fmt: fmtPct },
-  rec: { title: '10 จังหวัดรีไซเคิลน้อยที่สุด', key: 'recycle_pct', dir: 1, max: 100, fmt: fmtPct },
-  bl: { title: '10 จังหวัดขยะค้างนานที่สุด', key: 'backlog_days', dir: -1, max: null, fmt: (v) => `${fmtDays(v)} วัน` },
+// หัวข้อของแต่ละส่วน (id ใช้กับปุ่มลัดและลิงก์)
+function Section({ id, title, note, children }) {
+  return (
+    <section id={id} className="page-section" aria-labelledby={`${id}-title`}>
+      <div className="section-head">
+        <h2 id={`${id}-title`}>{title}</h2>
+        {note && <span className="muted small">{note}</span>}
+      </div>
+      {children}
+    </section>
+  )
 }
 
-function Avg4Section({ tab, focus, onPick }) {
-  const { avg4, names } = useData()
-  const groups = Object.entries(avg4.group_names).map(([g, name]) => {
-    const list = names.filter((n) => avg4.provinces[n].group === +g)
-    const mean = (k) => list.reduce((a, n) => a + avg4.provinces[n][k], 0) / list.length
-    const sumW = list.reduce((a, n) => a + avg4.provinces[n].waste_tpd, 0)
-    const share = (k) => list.reduce((a, n) => a + (avg4.provinces[n][k] * avg4.provinces[n].waste_tpd) / 100, 0) / sumW * 100
-    return { g: +g, name, count: list.length, improper: mean('improper_pct'), flow: { proper: share('proper_pct'), recycle: share('recycle_pct'), improper: share('improper_pct') } }
+// ---------- 1. กลุ่มจังหวัด ----------
+function GroupsSection({ year, focus, onPick }) {
+  const { yearly, names } = useData()
+  const i = YEARS.indexOf(year)
+  return (
+    <Section id="groups" title={`กลุ่มจังหวัด ปี ${year}`} note="กดการ์ดเพื่อเน้นกลุ่มบนแผนที่">
+      <div className="group-grid">
+        {yearly.cluster_ids.map((c) => {
+          const rows = names.filter((n) => yearly.provinces[n].cluster[i] === c).map((n) => yearly.provinces[n].rows[i])
+          const pct = (k) => {
+            const known = rows.filter((r) => r[k] != null && r.waste_generated_tpd != null)
+            const sum = (key) => known.reduce((a, r) => a + r[key], 0)
+            return fmtPct(share(sum(k), sum('waste_generated_tpd')))
+          }
+          return (
+            <div key={c} className={`card group-pick${focus === c ? ' is-on' : ''}`} style={{ '--group': CLUSTER5[c - 1] }}>
+              <button type="button" aria-pressed={focus === c} onClick={() => onPick(c)}>
+                <GroupChip g={c}>กลุ่ม {c}</GroupChip>
+                <span className="group-name">{yearly.cluster_names[c]}</span>
+                <span className="kpi-value">{rows.length} <small>จังหวัด</small></span>
+                {rows.length > 0 && (
+                  <span className="group-stats small muted">
+                    <span>นำกลับมาใช้ <b>{pct('waste_recycled_tpd')}</b></span>
+                    <span>กำจัดถูกต้อง <b>{pct('waste_proper_tpd')}</b></span>
+                    <span>กำจัดไม่ถูกต้อง <b>{pct('waste_improper_tpd')}</b></span>
+                  </span>
+                )}
+              </button>
+              <Link className="small" to={`/clusters?c=${c}&year=${year}`}>ดูรายละเอียดกลุ่ม →</Link>
+            </div>
+          )
+        })}
+      </div>
+      <p className="muted small section-note">สัดส่วนคิดจากขยะเกิดขึ้นรวมของจังหวัดในกลุ่มนั้นของปี {year}</p>
+    </Section>
+  )
+}
+
+// ---------- 2. สถานการณ์ปีที่เลือก ----------
+function Stat({ label, tpd, waste, color }) {
+  return (
+    <div className="stat-line">
+      <span className="small"><span className="swatch" style={{ background: color }} />{label}</span>
+      <b>{fmtPct(share(tpd, waste))}</b>
+      <span className="muted small">{fmtTon(tpd)} ตัน/วัน</span>
+    </div>
+  )
+}
+
+function LevelCounts({ snaps, field, names: labels, colors }) {
+  const list = Object.values(snaps)
+  return (
+    <ul className="level-counts small">
+      {labels.map((label, k) => (
+        <li key={label}>
+          <span className="swatch" style={{ background: colors[k] }} />
+          {label}
+          <b>{list.filter((s) => s[field] === k + 1).length} จังหวัด</b>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function SituationSection({ year, snaps }) {
+  const { yearly, names } = useData()
+  const i = YEARS.indexOf(year)
+  const nat = yearly.national[year]
+
+  // เรียงรหัสกลุ่มจากมากไปน้อย (5 → 1) ไม่ได้เรียงตามปริมาณ
+  const bars = [...yearly.cluster_ids].reverse().map((c) => {
+    const k = yearly.cluster_ids.indexOf(c)
+    const value = nat.improper_by_cluster[k]
+    const pct = share(value, nat.improper_tpd)
+    const count = names.filter((n) => yearly.provinces[n].cluster[i] === c).length
+    return {
+      key: c,
+      label: `กลุ่ม ${c}`,
+      color: CLUSTER5[c - 1],
+      value,
+      text: `${fmtTon(value)} ตัน/วัน · ${fmtPct(pct)}`,
+      tip: (
+        <>
+          <b>กลุ่ม {c} · ปี {year}</b>
+          <div>{yearly.cluster_names[c]}</div>
+          <div className="tip-row"><span>จำนวนจังหวัด</span><b>{count}</b></div>
+          <div className="tip-row"><span>กำจัดไม่ถูกต้อง</span><b>{fmtTon(value)} ตัน/วัน</b></div>
+          <div className="tip-row"><span>ของยอดกำจัดไม่ถูกต้องรวม</span><b>{fmtPct(pct)}</b></div>
+        </>
+      ),
+    }
   })
-  const top = TOP10[tab] || TOP10.dis
-  const val = (n) => avg4.provinces[n][top.key]
-  const top10 = [...names].sort((a, b) => (val(a) - val(b)) * top.dir).slice(0, 10)
 
   return (
-    <>
-      <div className="section-head">
-        <h2>4 กลุ่มจังหวัด ต่างกันแค่ไหน (เฉลี่ย 7 ปี)</h2>
-        <span className="muted small">กดการ์ดเพื่อเน้นกลุ่มบนแผนที่</span>
-      </div>
-      <div className="grid-4">
-        {groups.map((g) => (
-          <button
-            key={g.g}
-            type="button"
-            className="card group-card"
-            aria-pressed={focus === g.g}
-            title={focus === g.g ? 'กดอีกครั้งเพื่อยกเลิกการเน้น' : 'เน้นกลุ่มนี้บนแผนที่'}
-            style={{ borderTop: `6px solid ${GROUP4[g.g - 1]}`, '--group': GROUP4[g.g - 1] }}
-            onClick={() => onPick(g.g)}
-          >
-            <div className="group-name">{g.name}</div>
-            <div className="kpi-value">{g.count} <small>จังหวัด</small></div>
-            <div className="muted small">% ทิ้งขยะผิดวิธี {fmtPct(g.improper)}</div>
-          </button>
-        ))}
-      </div>
-      <div className="grid-2">
-        <Card title={top.title}>
-          <RankBars
-            ariaLabel={top.title}
-            max={top.max ?? val(top10[0])}
-            items={top10.map((n) => ({ label: n, value: val(n), color: GROUP4[avg4.provinces[n].group - 1], text: top.fmt(val(n)) }))}
-          />
-          <p className="muted small">ค่าเฉลี่ย 7 ปี · สีแท่ง = กลุ่มการกำจัด</p>
+    <Section id="situation" title={`สถานการณ์ขยะ ปี ${year}`}>
+      <p className="reference-line">
+        ขยะเกิดขึ้นทั้งประเทศ <b>{fmtTon(nat.waste_tpd)} ตัน/วัน</b>
+        {nat.missing > 0 && <span className="muted small"> · {nat.missing} จังหวัดข้อมูลไม่ครบ ยอดรวมไม่รวมค่าที่ขาด</span>}
+      </p>
+      <div className="three-up">
+        <Card title="การกำจัด">
+          <Stat label="กำจัดถูกต้อง" tpd={nat.proper_tpd} waste={nat.waste_tpd} color={SERIES.proper} />
+          <Stat label="กำจัดไม่ถูกต้อง" tpd={nat.improper_tpd} waste={nat.waste_tpd} color={SERIES.improper} />
+          <p className="muted small">% ของขยะเกิดขึ้น</p>
         </Card>
-        <Card title="แต่ละกลุ่ม ขยะไปจบที่ไหน" className="fill-card">
-          <SeriesLegend items={[{ name: 'กำจัดถูก', color: FLOW.proper }, { name: 'รีไซเคิล', color: FLOW.recycle }, { name: 'กำจัดผิด', color: FLOW.improper }]} />
-          <StackedBar100
-            height={null}
-            ariaLabel="สัดส่วนขยะแต่ละกลุ่ม"
-            columns={groups.map((g) => ({
-              label: g.name,
-              parts: [
-                { name: 'กำจัดถูก', value: g.flow.proper, color: FLOW.proper },
-                { name: 'รีไซเคิล', value: g.flow.recycle, color: FLOW.recycle },
-                { name: 'กำจัดผิด', value: g.flow.improper, color: FLOW.improper },
-              ],
-            }))}
-          />
+        <Card title="การนำกลับมาใช้">
+          <Stat label="นำกลับมาใช้" tpd={nat.recycle_tpd} waste={nat.waste_tpd} color={SERIES.recycle} />
+          <p className="muted small">% ของขยะเกิดขึ้น · ระดับของจังหวัด</p>
+          <LevelCounts snaps={snaps} field="rec_level" names={REC_LEVEL_NAMES} colors={REC_LEVEL} />
+        </Card>
+        <Card title="ขยะตกค้าง">
+          <div className="stat-line">
+            <span className="small">ปริมาณตกค้างสะสม (ตัน ไม่ใช่ตันต่อวัน)</span>
+            <b>{fmtTon(nat.backlog_t)} <small>ตัน</small></b>
+            <span className="muted small">
+              เท่ากับ {fmtDays(nat.backlog_t / nat.waste_tpd)} เท่าของขยะเกิดขึ้นต่อวัน (อัตราส่วน ไม่ใช่จำนวนวันที่ค้างจริง)
+            </span>
+          </div>
+          <LevelCounts snaps={snaps} field="backlog_level" names={BACKLOG_LEVEL_NAMES} colors={BACKLOG_LEVEL} />
         </Card>
       </div>
-    </>
+      <Card title="ปริมาณขยะกำจัดไม่ถูกต้องแยกตามกลุ่ม">
+        <TipBars ariaLabel={`ปริมาณขยะกำจัดไม่ถูกต้องแยกตามกลุ่ม ปี ${year}`} items={bars} />
+        <p className="muted small">ปี {year} · เรียงตามรหัสกลุ่ม 5 → 1 · % ของยอดกำจัดไม่ถูกต้องทั้งประเทศ</p>
+      </Card>
+    </Section>
+  )
+}
+
+// ---------- 3. แนวโน้มย้อนหลัง ----------
+function TrendSection({ year }) {
+  const { yearly } = useData()
+  const of = (k) => YEARS.map((y) => share(yearly.national[y][k], yearly.national[y].waste_tpd))
+  return (
+    <Section id="trend" title={`แนวโน้มย้อนหลัง ${YEARS[0]}–${LATEST}`} note={`แถบเน้น = ปี ${year}`}>
+      <Card title="สัดส่วนการจัดการขยะทั้งประเทศ">
+        <TrendLines
+          toggle
+          years={YEARS}
+          selected={year}
+          fixedMax={100}
+          ariaLabel="สัดส่วนการจัดการขยะทั้งประเทศรายปี"
+          series={[
+            { key: 're', name: 'นำกลับมาใช้', color: SERIES.recycle, values: of('recycle_tpd') },
+            { key: 'pr', name: 'กำจัดถูกต้อง', color: SERIES.proper, values: of('proper_tpd') },
+            { key: 'im', name: 'กำจัดไม่ถูกต้อง', color: SERIES.improper, values: of('improper_tpd') },
+          ]}
+        />
+        <p className="muted small">% ของขยะเกิดขึ้นรวมของปีเดียวกัน · กดชื่อเส้นเพื่อเปิด/ปิด · pp = จุดเปอร์เซ็นต์</p>
+      </Card>
+      <Card title="ขยะตกค้างทั้งประเทศ (ตัน)">
+        <TrendLines
+          years={YEARS}
+          selected={year}
+          ariaLabel="ขยะตกค้างทั้งประเทศรายปี หน่วยตัน"
+          series={[{ key: 'bl', name: 'ขยะตกค้าง', color: BACKLOG_LEVEL[2], values: YEARS.map((y) => yearly.national[y].backlog_t) }]}
+          format={(v) => `${fmtTon(v)} ตัน`}
+          formatDiff={(d) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${fmtTon(Math.abs(d))} ตัน`}
+          formatTick={(v) => (v >= 1e6 ? `${v / 1e6} ล้าน` : fmtTon(v))}
+        />
+        <p className="muted small">หมายเหตุ: ปี 2567 หลายจังหวัดใช้ค่าขยะตกค้างซ้ำปีก่อน</p>
+      </Card>
+    </Section>
+  )
+}
+
+// ---------- 4. การย้ายกลุ่ม ----------
+// ?g= กลุ่ม (สมาชิกของปีที่เลือก แล้วติดตามชุดเดียวกันทุกปี) · ?s= สถานะของปีที่เลือก
+function MovesSection({ year, params, update }) {
+  const { yearly, names } = useData()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [q, setQ] = useState('')
+  const i = YEARS.indexOf(year)
+  const hasPrev = i > 0
+  const gParam = Number(params.get('g'))
+  const g = yearly.cluster_ids.includes(gParam) ? gParam : null
+  const status = hasPrev && MOVE_KEYS.includes(params.get('s')) ? params.get('s') : null
+
+  const paths = names
+    .filter((n) => g == null || yearly.provinces[n].cluster[i] === g)
+    .sort(byThai)
+    .map((name) => ({ name, path: pathOf(yearly.provinces[name].cluster, YEARS) }))
+  const counts = hasPrev ? countMoves(paths, i) : null
+  const rows = paths.filter((r) => (!status || r.path[i].status === status) && r.name.includes(q.trim()))
+  const scope = g == null ? `ทั้ง ${paths.length} จังหวัด` : `จังหวัดที่อยู่กลุ่ม ${g} ในปี ${year} (${paths.length} จังหวัด) และติดตามชุดนี้ทุกปี`
+  // ก่อนออกไปหน้าจังหวัด จำตำแหน่งส่วนนี้ไว้ กดย้อนกลับแล้วกลับมาที่เดิม
+  const keepPlace = () => navigate({ search: location.search, hash: '#moves' }, { replace: true })
+
+  return (
+    <Section id="moves" title={hasPrev ? `การย้ายกลุ่ม ปี ${year} เทียบปี ${year - 1}` : `การย้ายกลุ่ม ปี ${year}`}>
+      <Card>
+        <div className="move-filter">
+          <span className="small"><b>กลุ่ม</b> <span className="muted">(สมาชิกของปี {year})</span></span>
+          <Select
+            label="กรองตามกลุ่ม"
+            value={g == null ? '' : String(g)}
+            onChange={(v) => update({ g: v })}
+            options={[{ value: '', label: 'ทุกกลุ่ม' }, ...yearly.cluster_ids.map((k) => ({ value: String(k), label: `กลุ่ม ${k} · ${yearly.cluster_names[k]}` }))]}
+          />
+        </div>
+        {counts ? (
+          <p className="move-headline">
+            <span style={{ color: DELTA.better }}>ดีขึ้น {counts.up}</span> · <span style={{ color: DELTA.worse }}>แย่ลง {counts.down}</span> · อยู่กลุ่มเดิม {counts.same} จังหวัด
+            {counts.missing > 0 && <span className="muted"> · ไม่มีข้อมูล {counts.missing}</span>}
+          </p>
+        ) : (
+          <p className="move-headline">ปี {year} เป็นปีแรกของชุดข้อมูล ไม่มีปีก่อนสำหรับเปรียบเทียบ</p>
+        )}
+        <p className="muted small">{scope}</p>
+        <CountChart paths={paths} year={year} />
+        <p className="muted small">{MOVE_NOTE}</p>
+      </Card>
+      <Card title="ผลแต่ละปีของแต่ละจังหวัด">
+        <div className="move-filter">
+          <div className="status-filter" role="group" aria-label={`กรองตามสถานะปี ${year}`}>
+            <button type="button" aria-pressed={!status} onClick={() => update({ s: null })}>ทั้งหมด {paths.length}</button>
+            {MOVE_KEYS.map((k) => (
+              <button key={k} type="button" disabled={!hasPrev} aria-pressed={status === k} onClick={() => update({ s: status === k ? null : k })}>
+                {MOVE_WORDS[k]}{counts && ` ${counts[k]}`}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="move-q" className="sr-only">ค้นหาจังหวัดในตาราง</label>
+          <input id="move-q" className="pill-input" placeholder="ค้นหาจังหวัด…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <p className="muted small">
+          ▲ ดีขึ้น · ▼ แย่ลง · ● อยู่กลุ่มเดิม · ชี้หรือแตะเครื่องหมายเพื่อดูรายละเอียด กดชื่อจังหวัดเพื่อดูประวัติ
+          <br />
+          แสดง {rows.length} จาก {paths.length} จังหวัด{status && ` ที่${MOVE_WORDS[status]}ในปี ${year}`}
+        </p>
+        <MoveMatrix yearly={yearly} rows={rows} year={year} onOpen={keepPlace} />
+      </Card>
+    </Section>
   )
 }

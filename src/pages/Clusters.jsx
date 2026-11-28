@@ -10,6 +10,7 @@ import { Badge, Card, Header, Tabs, TwoColumn } from '../components/Layout'
 import { BarChartV, KpiCard } from '../components/charts'
 import ThailandMap from '../components/ThailandMap'
 import Select from '../components/Select'
+import { useTooltip } from '../components/Tooltip'
 import { groupHighlights, policiesFor } from '../lib/policy'
 
 const LAST = YEARS.length - 1
@@ -111,14 +112,14 @@ export default function Clusters() {
       ) : (
         <p className="muted small">ยังไม่มีข้อเสนอสำหรับกลุ่มนี้</p>
       )}
-      <p className="muted small policy-note">ข้อเสนอจากการอ่านตัวเลขในข้อมูล ควรให้ผู้เชี่ยวชาญตรวจทานก่อนนำไปใช้</p>
+      <p className="muted small policy-note">ข้อเสนอจากการอ่านตัวเลขในข้อมูล ควรให้ผู้เชี่ยวชาญตรวจทานก่อนนำไปใช้ · ตัวเลข “วัน” ของขยะตกค้างคืออัตราส่วนต่อขยะรายวัน ไม่ใช่จำนวนวันค้างจริง</p>
     </Card>
   )
 
   const tabs = (
     <div className="top-stack">
       {/* กลับหน้าหลักโดยคงปีที่เลือกไว้ */}
-      <Link to={`/overview?year=${year}`} className="back-btn">
+      <Link to={`/overview?year=${year}#groups`} className="back-btn">
         <span aria-hidden>‹</span> กลับหน้าหลัก
       </Link>
       <Tabs
@@ -188,7 +189,9 @@ export default function Clusters() {
       ) : (
         <>
           <Card title={`ใครอยู่ในกลุ่มนี้บ้าง · ${stats.members.length} จังหวัด (${yearLabel})`}>
-            <p className="muted small card-sub">เส้นทางกลุ่มการกำจัด 7 ปีของแต่ละจังหวัด · ช่องสีเต็ม = ปีที่อยู่กลุ่ม {c}</p>
+            <p className="muted small card-sub">
+              สมาชิกอ้างอิงกลุ่มของปี {year} แล้วดูย้อนหลังว่าแต่ละปีอยู่กลุ่มใด · ช่องสีเต็ม = ปีที่อยู่กลุ่ม {c} · ชี้หรือแตะช่องเพื่อดูชื่อกลุ่ม
+            </p>
             <YearlyPathTable key={`${c}-${year}`} members={stats.members} c={c} year={year} />
           </Card>
           <div className="grid-2">
@@ -368,26 +371,37 @@ function YearlyPathTable({ members, c, year }) {
       name: n,
       region: P[n].region,
       path: P[n].cluster,
-      change: P[n].cluster[0] - P[n].cluster[LAST],
+      change: P[n].cluster[0] == null || P[n].cluster[LAST] == null ? null : P[n].cluster[0] - P[n].cluster[LAST],
     })),
   )
   const short = (y) => String(y).slice(2)
+  const groupOf = (k) => (k == null ? 'ไม่มีข้อมูลกลุ่ม' : `กลุ่ม ${k} ${yearly.cluster_names[k]}`)
+  const tip = useTooltip((key) => {
+    const [name, i] = key.split('|')
+    return (
+      <>
+        <b>{name} · ปี {YEARS[+i]}</b>
+        <div>{groupOf(P[name].cluster[+i])}</div>
+      </>
+    )
+  })
   const nameCol = { key: 'name', label: 'จังหวัด' }
   const changeCol = { key: 'change', label: `${short(YEARS[0])}→${short(YEARS[LAST])}` }
   return (
     <>
       <TableToolbar t={t} idPrefix="path" />
-      <div className="table-scroll">
+      <p className="muted small">สมาชิกกลุ่ม {c} ปี {year} · ตรงกับตัวกรอง {t.filtered.length} จาก {members.length} จังหวัด</p>
+      <div className="matrix-scroll">
         <table className="data-table path-table">
           <thead>
             <tr>
               <SortTh t={t} col={nameCol} />
-              {YEARS.map((y) => <th key={y} className={`path-year${y === year ? ' is-cur' : ''}`}>{short(y)}</th>)}
+              {YEARS.map((y) => <th key={y} className={`path-year${y === year ? ' is-cur' : ''}`} aria-label={`ปี ${y}`}>{short(y)}</th>)}
               <SortTh t={t} col={changeCol} />
             </tr>
           </thead>
           <tbody>
-            {t.rows.map((r) => (
+            {t.filtered.map((r) => (
               <tr key={r.name}>
                 <td>
                   <Link to={`/province/${encodeURIComponent(r.name)}`}>{r.name}</Link>
@@ -395,18 +409,22 @@ function YearlyPathTable({ members, c, year }) {
                 </td>
                 {r.path.map((k, i) => (
                   <td key={i} className={`path-year${YEARS[i] === year ? ' is-cur' : ''}`}>
-                    <span
+                    <button
+                      type="button"
                       className={`path-cell${k === c ? '' : ' is-other'}`}
-                      style={{ background: CLUSTER5[k - 1], color: CLUSTER5_FG[k - 1] }}
-                      title={`${YEARS[i]}: กลุ่ม ${k} ${yearly.cluster_names[k]}`}
+                      style={{ background: CLUSTER5[k - 1] ?? MUTED, color: CLUSTER5_FG[k - 1] }}
+                      aria-label={`${r.name} ปี ${YEARS[i]} ${groupOf(k)}`}
+                      {...tip.bind(`${r.name}|${i}`)}
                     >
-                      {k}
-                    </span>
+                      {k ?? '–'}
+                    </button>
                   </td>
                 ))}
                 <td>
-                  {r.change === 0 ? (
-                    <span className="muted">คงที่</span>
+                  {r.change == null ? (
+                    <span className="muted">ไม่มีข้อมูล</span>
+                  ) : r.change === 0 ? (
+                    <span className="muted">กลุ่มเดียวกัน</span>
                   ) : (
                     <span className="change" style={{ color: r.change > 0 ? DELTA.better : DELTA.worse }}>
                       {r.change > 0 ? '▲ ดีขึ้น' : '▼ แย่ลง'} {Math.abs(r.change)}
@@ -415,11 +433,12 @@ function YearlyPathTable({ members, c, year }) {
                 </td>
               </tr>
             ))}
-            {t.rows.length === 0 && <EmptyRow cols={YEARS.length + 2} />}
+            {t.filtered.length === 0 && <EmptyRow cols={YEARS.length + 2} />}
           </tbody>
         </table>
       </div>
-      <Pager t={t} />
+      {tip.node}
+      <p className="muted small">คอลัมน์ {changeCol.label} เทียบกลุ่มปี {YEARS[0]} กับปี {YEARS[LAST]} ตามลำดับกลุ่ม (ต่างจากหน้าภาพรวมที่เทียบปีก่อน)</p>
       <div className="path-legend small">
         {yearly.cluster_ids.map((k) => (
           <span key={k}>

@@ -52,10 +52,12 @@ export function avgProfile(data, g) {
   return profile(rows)
 }
 
-const p1 = (x) => `${x.toFixed(1)}%`
-const d0 = (x) => `${Math.round(x).toLocaleString('en-US')} วัน`
-const t0 = (x) => `${Math.round(x).toLocaleString('en-US')} ตัน/วัน`
-const kg = (x) => `${x.toFixed(2)} กก./คน/วัน`
+// ค่าที่ไม่มีข้อมูลต้องไม่ทำให้หน้าพังหรือแสดงเป็น 0
+const known = (format) => (x) => (x != null && Number.isFinite(x) ? format(x) : 'ไม่มีข้อมูล')
+const p1 = known((x) => `${x.toFixed(1)}%`)
+const d0 = known((x) => `${Math.round(x).toLocaleString('en-US')} วัน`)
+const t0 = known((x) => `${Math.round(x).toLocaleString('en-US')} ตัน/วัน`)
+const kg = known((x) => `${x.toFixed(2)} กก./คน/วัน`)
 
 const YEARLY = {
   1: (s) => [

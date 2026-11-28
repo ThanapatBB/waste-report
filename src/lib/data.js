@@ -30,7 +30,10 @@ function slope(xs, ys) {
 }
 
 const r1 = (x) => Math.round(x * 10) / 10
-const pct = (part, whole) => (whole ? (part / whole) * 100 : 0)
+// ค่าที่ขาดต้องคงเป็น null ไม่แปลงเป็น 0
+const pct = (part, whole) => (part != null && whole ? (part / whole) * 100 : null)
+const ratio = (a, b) => (a != null && b ? a / b : null)
+const AMOUNTS = ['waste_generated_tpd', 'waste_recycled_tpd', 'waste_proper_tpd', 'waste_improper_tpd', 'waste_backlog_t']
 const byThai = (a, b) => a.localeCompare(b, 'th')
 
 export async function loadData() {
@@ -44,7 +47,7 @@ export async function loadData() {
       re_pct: pct(r.waste_recycled_tpd, r.waste_generated_tpd),
       pr_pct: pct(r.waste_proper_tpd, r.waste_generated_tpd),
       im_pct: pct(r.waste_improper_tpd, r.waste_generated_tpd),
-      backlog_days: r.waste_backlog_t / r.waste_generated_tpd,
+      backlog_days: ratio(r.waste_backlog_t, r.waste_generated_tpd),
     }))
     .sort((a, b) => byThai(a.province, b.province) || a.year - b.year)
 
@@ -57,13 +60,21 @@ export async function loadData() {
 
   // ---------- yearly ----------
   const provinces = {}
-  for (const r of rows) {
+  const rawOf = new Map(rows.map((r) => [`${r.province}|${r.year}`, r]))
+  // ทุกจังหวัดมีครบทุกปีใน YEARS เสมอ ปีที่ไม่มีแถวใช้แถวว่าง (ค่าเป็น null) ลำดับปีจะได้ไม่เลื่อน
+  const regionOf = new Map(rows.map((r) => [r.province, r.region]))
+  const aligned = [...regionOf].flatMap(([province, region]) =>
+    YEARS.map((year) => rawOf.get(`${province}|${year}`) ?? {
+      province, region, year, ...Object.fromEntries(AMOUNTS.map((k) => [k, null])),
+      re_pct: null, pr_pct: null, im_pct: null, backlog_days: null,
+    }))
+  for (const r of aligned) {
     const p = (provinces[r.province] ??= {
       region: r.region,
       cluster: [], waste_tpd: [], recycle_pct: [], proper_pct: [], improper_pct: [],
       backlog_days: [], rec_level: [], backlog_level: [], rows: [],
     })
-    p.cluster.push(clusterOf.get(`${r.province}|${r.year}`))
+    p.cluster.push(clusterOf.get(`${r.province}|${r.year}`) ?? null)
     p.waste_tpd.push(r.waste_generated_tpd)
     p.recycle_pct.push(r.re_pct)
     p.proper_pct.push(r.pr_pct)
@@ -94,6 +105,8 @@ export async function loadData() {
       improper_by_cluster: clusterIds.map((k) =>
         list.filter((r) => cl(r) === k).reduce((a, r) => a + r.waste_improper_tpd, 0)),
       count_by_cluster: clusterIds.map((k) => list.filter((r) => cl(r) === k).length),
+      // จำนวนจังหวัดที่ปีนั้นข้อมูลปริมาณไม่ครบ ยอดรวมจึงไม่รวมค่าที่ขาด
+      missing: regionOf.size - list.filter((r) => AMOUNTS.every((k) => r[k] != null)).length,
     }
   })
   // ทั้งประเทศเฉลี่ย 7 ปี: ผลรวมทุกปี (ถ่วงตามปริมาณ) ÷ 7

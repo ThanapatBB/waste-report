@@ -1,4 +1,5 @@
 // กราฟพื้นฐาน วาดเองด้วย HTML/SVG ตาม WEB_SPEC ข้อ 3 (โครงหยาบ รอ design จริง)
+import { useTooltip } from './Tooltip'
 
 // "512 ตัน/วัน" → ตัวเลขตัวใหญ่ + หน่วยตัวเล็กบรรทัดเดียวกัน (ไม่ให้หน่วยตกไปบรรทัดใหม่)
 const NUM_UNIT = /^([\d,.+\-−]+)\s+(.+)$/
@@ -72,20 +73,47 @@ export function RankBars({ items, max, ariaLabel }) {
   )
 }
 
-/** แท่งซ้อน 100%: columns = [{ label, sub, parts: [{ value, color, name }] , top }] (ล่าง→บน) */
-export function StackedBar100({ columns, height = 220, ariaLabel }) {
+/** แท่งแนวนอนชี้/โฟกัส/แตะเพื่อดูรายละเอียด: items = [{ key, label, value, color, text, tip }] */
+export function TipBars({ items, ariaLabel }) {
+  const tip = useTooltip((k) => items.find((i) => i.key === k)?.tip)
+  const max = Math.max(...items.map((i) => i.value), 1)
   return (
-    <div className="stack" role="img" aria-label={ariaLabel} style={{ height }}>
+    <>
+      <ol className="tip-bars" aria-label={ariaLabel}>
+        {items.map((i) => (
+          <li key={i.key}>
+            <button type="button" {...tip.bind(i.key)}>
+              <span className="rank-label">{i.label}</span>
+              <span className="rank-track"><span style={{ width: `${(i.value / max) * 100}%`, background: i.color }} /></span>
+              <span className="rank-text">{i.text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {tip.node}
+    </>
+  )
+}
+
+/** แท่งซ้อน 100%: columns = [{ label, sub, parts: [{ value, color, name }] , top, tip }] (ล่าง→บน) */
+// ใส่ tip ในคอลัมน์ = ชี้/โฟกัส/แตะคอลัมน์เพื่อดูรายละเอียด
+export function StackedBar100({ columns, height = 220, ariaLabel }) {
+  const tip = useTooltip((k) => columns.find((c) => c.label === k)?.tip)
+  const interactive = columns.some((c) => c.tip)
+  return (
+    <div className="stack" role={interactive ? 'group' : 'img'} aria-label={ariaLabel} style={{ height }}>
       {columns.map((c) => {
+        const complete = c.parts.every((p) => p.value != null)
         const total = c.parts.reduce((a, p) => a + p.value, 0) || 1
         return (
-          <div className="stack-col" key={c.label}>
+          <div className="stack-col" key={c.label} {...(c.tip ? { tabIndex: 0, ...tip.bind(c.label) } : {})}>
             <div className="stack-top">{c.top}</div>
             <div className="stack-bar">
-              {[...c.parts].reverse().map((p) => {
+              {!complete && <span className="stack-missing">ไม่มีข้อมูล</span>}
+              {complete && [...c.parts].reverse().map((p) => {
                 const pct = (p.value / total) * 100
                 return (
-                  <div key={p.name} title={`${p.name} ${pct.toFixed(1)}%`} style={{ height: `${pct}%`, background: p.color }}>
+                  <div key={p.name} title={c.tip ? undefined : `${p.name} ${pct.toFixed(1)}%`} style={{ height: `${pct}%`, background: p.color }}>
                     {pct >= 8 && `${pct.toFixed(0)}%`}
                   </div>
                 )
@@ -96,6 +124,7 @@ export function StackedBar100({ columns, height = 220, ariaLabel }) {
           </div>
         )
       })}
+      {tip.node}
     </div>
   )
 }
